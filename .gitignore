@@ -6,3 +6,4 @@ node_modules/
 supabase/.temp/
 .mcp-connector-url.txt
 .netlify/
+.teacher-code.txt
