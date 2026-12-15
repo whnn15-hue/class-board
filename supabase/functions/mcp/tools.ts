@@ -4,7 +4,8 @@
 // deno-lint-ignore no-explicit-any
 type Sql = any;
 
-const LAYOUTS = ['wall', 'grid', 'stream', 'columns', 'canvas', 'timeline'];
+const LAYOUTS = ['wall', 'grid', 'stream', 'columns', 'canvas', 'timeline', 'rows', 'map', 'table'];
+const SECTIONED = ['columns', 'rows'];
 const COLORS = ['white', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'gray'];
 const BACKGROUNDS = [
   'sky', 'peach', 'mint', 'lavender', 'sunset', 'ocean', 'candy', 'lemon',
@@ -60,6 +61,11 @@ function attachmentFrom(p: Record<string, unknown>) {
     if (!/^https?:\/\//i.test(image)) throw new ToolError('image_url은 http(s) 주소여야 해요.');
     return { type: 'image', url: image, name: '' };
   }
+  if (Array.isArray(p.poll_options) && p.poll_options.length) {
+    const options = p.poll_options.map((o: unknown) => String(o).trim().slice(0, 100)).filter(Boolean).slice(0, 8);
+    if (options.length < 2) throw new ToolError('투표 보기(poll_options)는 2개 이상이어야 해요.');
+    return { type: 'poll', question: String(p.poll_question ?? '').slice(0, 300), options, multi: false };
+  }
   if (link) {
     if (!/^https?:\/\//i.test(link)) throw new ToolError('link는 http(s) 주소여야 해요.');
     const yt = /(youtube\.com|youtu\.be)\//i.test(link);
@@ -67,6 +73,15 @@ function attachmentFrom(p: Record<string, unknown>) {
   }
   return null;
 }
+
+function whenOf(v: unknown) {
+  if (v === null || v === undefined || v === '') return null;
+  const d = new Date(String(v));
+  if (isNaN(d.getTime())) throw new ToolError('publish_at은 날짜와 시각이어야 해요. 예: 2026-03-02T09:00:00+09:00');
+  return d.toISOString();
+}
+const latOf = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v) >= -90 && Number(v) <= 90 ? Number(v) : null);
+const lngOf = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v) >= -180 && Number(v) <= 180 ? Number(v) : null);
 
 function cleanSettings(input: Record<string, unknown> = {}) {
   const out: Record<string, unknown> = {};
@@ -79,14 +94,14 @@ function cleanSettings(input: Record<string, unknown> = {}) {
     out.font = String(input.font);
   }
   if (input.reactions !== undefined) {
-    if (!['like', 'vote', 'star', 'none'].includes(String(input.reactions))) throw new ToolError('반응은 like, vote, star, none 중 하나예요.');
+    if (!['like', 'vote', 'star', 'grade', 'none'].includes(String(input.reactions))) throw new ToolError('반응은 like, vote, star, grade, none 중 하나예요.');
     out.reactions = String(input.reactions);
   }
   if (input.sort !== undefined) {
-    if (!['new', 'old'].includes(String(input.sort))) throw new ToolError('정렬은 new, old 중 하나예요.');
+    if (!['new', 'old', 'popular'].includes(String(input.sort))) throw new ToolError('정렬은 new, old, popular 중 하나예요.');
     out.sort = String(input.sort);
   }
-  for (const k of ['comments', 'approval', 'locked', 'showAuthor', 'useSections']) {
+  for (const k of ['comments', 'approval', 'locked', 'showAuthor', 'useSections', 'loginRequired', 'frozen', 'filter', 'showTime']) {
     if (input[k] !== undefined) out[k] = Boolean(input[k]);
   }
   return out;
@@ -95,13 +110,17 @@ function cleanSettings(input: Record<string, unknown> = {}) {
 const boardProps = {
   background: { type: 'string', enum: BACKGROUNDS, description: '배경. 어두운 배경: chalk, night, forest, galaxy' },
   font: { type: 'string', enum: ['sans', 'serif', 'hand', 'mono'], description: '글꼴: 기본, 명조, 손글씨, 고정폭' },
-  reactions: { type: 'string', enum: ['like', 'vote', 'star', 'none'], description: '반응: 좋아요, 찬반, 별점, 없음' },
+  reactions: { type: 'string', enum: ['like', 'vote', 'star', 'grade', 'none'], description: '반응: 좋아요, 찬반, 별점, 점수(선생님만 0~100점), 없음' },
   comments: { type: 'boolean', description: '댓글 허용' },
   approval: { type: 'boolean', description: '학생 글을 선생님이 승인해야 공개' },
   locked: { type: 'boolean', description: '글쓰기 잠금(선생님만 글쓰기)' },
   showAuthor: { type: 'boolean', description: '작성자 이름 보이기' },
-  sort: { type: 'string', enum: ['new', 'old'], description: '담벼락, 그리드, 스트림의 글 순서' },
+  sort: { type: 'string', enum: ['new', 'old', 'popular'], description: '담벼락, 그리드, 스트림의 글 순서 (popular: 인기순)' },
   useSections: { type: 'boolean', description: '담벼락, 그리드, 스트림에서도 섹션별로 묶어 보이기' },
+  loginRequired: { type: 'boolean', description: '구글 로그인한 사람만 글, 댓글, 반응, 투표 가능' },
+  frozen: { type: 'boolean', description: '보드 얼리기: 아무도 더하거나 바꿀 수 없고 보기만 가능' },
+  filter: { type: 'boolean', description: '나쁜 말 거르기 (기본 켜짐)' },
+  showTime: { type: 'boolean', description: '카드에 쓴 시간 보이기' },
 };
 
 const postProps = {
@@ -113,6 +132,13 @@ const postProps = {
   link_title: { type: 'string', description: '링크에 보일 이름 (선택)' },
   image_url: { type: 'string', description: '첨부할 사진 주소 (https)' },
   author_name: { type: 'string', description: '작성자 이름. 비우면 "선생님"' },
+  poll_question: { type: 'string', description: '투표 질문 (poll_options와 함께)' },
+  poll_options: { type: 'array', items: { type: 'string' }, description: '투표 보기 2~8개. 주면 글에 투표가 붙어요.' },
+  pinned: { type: 'boolean', description: '맨 위에 고정' },
+  publish_at: { type: 'string', description: '예약 공개 시각 (ISO 8601, 예: 2026-03-02T09:00:00+09:00). 그때까지 학생에게 안 보여요.' },
+  place: { type: 'string', description: '장소 이름 (지도 레이아웃)' },
+  lat: { type: 'number', description: '위도 (지도 레이아웃)' },
+  lng: { type: 'number', description: '경도 (지도 레이아웃)' },
 };
 
 export const TOOLS = [
@@ -135,7 +161,7 @@ export const TOOLS = [
   {
     name: 'create_board',
     description:
-      '새 보드를 만들어요. 레이아웃: wall(담벼락), grid(그리드), stream(스트림), columns(칸 나누기, 섹션별 칸), canvas(자유 배치), timeline(타임라인). 참여 링크와 관리자 링크를 돌려줘요. 관리자 링크는 학생에게 주면 안 돼요.',
+      '새 보드를 만들어요. 레이아웃: wall(담벼락), grid(그리드), stream(스트림), columns(칸 나누기, 섹션별 세로 칸), rows(행 나누기, 섹션별 가로줄), canvas(자유 배치), timeline(타임라인), map(지도, 글마다 위치), table(표). 참여 링크와 관리자 링크를 돌려줘요. 관리자 링크는 학생에게 주면 안 돼요.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -198,7 +224,7 @@ export const TOOLS = [
   },
   {
     name: 'update_post',
-    description: '글 하나를 고쳐요: 제목, 내용, 색, 섹션 옮기기, 첨부, 승인(approved)/숨기기.',
+    description: '글 하나를 고쳐요: 제목, 내용, 색, 섹션 옮기기, 첨부, 투표, 위치, 고정, 예약, 승인(approved)/숨기기, 점수(grade, 보드 반응이 grade일 때).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -206,6 +232,7 @@ export const TOOLS = [
         ...postProps,
         approved: { type: 'boolean', description: 'true: 승인해서 공개, false: 숨기기' },
         remove_attachment: { type: 'boolean' },
+        grade: { type: 'number', description: '점수 0~100 (0이면 점수 지우기). 보드 반응이 grade일 때만.' },
       },
       required: ['post_id'],
     },
@@ -234,6 +261,20 @@ export const TOOLS = [
       required: ['post_ids'],
     },
     annotations: { title: '글 지우기', destructiveHint: true },
+  },
+  {
+    name: 'remake_board',
+    description: '보드를 복제(리메이크)해요. 설정, 배경, 섹션을 복사하고, with_posts가 true면 공개된 글도 복사해요. 새 보드의 참여 링크와 관리자 링크를 돌려줘요.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        board: { type: 'string' },
+        title: { type: 'string', description: '새 보드 제목 (비우면 "원래 제목 (복사본)")' },
+        with_posts: { type: 'boolean' },
+      },
+      required: ['board'],
+    },
+    annotations: { title: '보드 복제' },
   },
   {
     name: 'add_comment',
@@ -288,11 +329,11 @@ export async function callTool(sql: Sql, siteUrl: string, name: string, args: Ar
         select id, title, position from public.sections where board_id = ${b.id} order by position`;
       const posts = await sql`
         select p.id, s.title as section, p.title, p.body, p.attachment, p.color, p.author_name, p.approved,
-               p.reactions, p.created_at,
+               p.reactions, p.created_at, p.pinned, p.publish_at, p.place, p.lat, p.lng, p.poll_counts, p.connect_to,
                (select count(*)::int from public.comments c where c.post_id = p.id) as comments
           from public.posts p left join public.sections s on s.id = p.section_id
          where p.board_id = ${b.id}
-         order by p.created_at
+         order by p.pinned desc, p.created_at
          limit 300`;
       return {
         slug: b.slug,
@@ -311,7 +352,8 @@ export async function callTool(sql: Sql, siteUrl: string, name: string, args: Ar
       const layout = LAYOUTS.includes(args.layout) ? args.layout : 'wall';
       const settings = {
         background: 'sky', font: 'sans', reactions: 'like', comments: true, approval: false, locked: false,
-        showAuthor: true, sort: ['columns', 'timeline', 'canvas'].includes(layout) ? 'old' : 'new', useSections: false,
+        showAuthor: true, sort: ['columns', 'timeline', 'canvas', 'rows', 'map', 'table'].includes(layout) ? 'old' : 'new', useSections: false,
+        filter: true, showTime: true,
         ...cleanSettings(args.settings),
       };
       const [{ r }] = await sql`
@@ -355,7 +397,7 @@ export async function callTool(sql: Sql, siteUrl: string, name: string, args: Ar
         await sql`delete from public.reactions r using public.posts p where p.id = r.post_id and p.board_id = ${b.id}`;
         await sql`update public.posts set reactions = '{"count":0,"sum":0,"up":0,"down":0}'::jsonb where board_id = ${b.id}`;
       }
-      if (layout === 'columns') {
+      if (SECTIONED.includes(layout)) {
         const [{ n }] = await sql`select count(*)::int as n from public.sections where board_id = ${b.id}`;
         if (!n) await sql`insert into public.sections (board_id, title, position) values (${b.id}, '섹션 1', 1)`;
       }
@@ -392,17 +434,18 @@ export async function callTool(sql: Sql, siteUrl: string, name: string, args: Ar
         const att = attachmentFrom(p);
         if (!String(p.title ?? '').trim() && !String(p.body ?? '').trim() && !att) continue;
         let sectionId = await resolveSection(sql, b.id, p.section, true);
-        if (!sectionId && b.layout === 'columns') {
+        if (!sectionId && SECTIONED.includes(b.layout)) {
           const [first] = await sql`select id from public.sections where board_id = ${b.id} order by position limit 1`;
           sectionId = first?.id ?? null;
         }
         const [row] = await sql`
           insert into public.posts (board_id, section_id, title, body, attachment, color, author_name,
-                                    author_token_hash, approved, position)
+                                    author_token_hash, approved, position, pinned, publish_at, lat, lng, place)
           values (${b.id}, ${sectionId}, ${String(p.title ?? '').slice(0, 200)}, ${String(p.body ?? '').slice(0, 5000)},
                   ${att ? sql.json(att) : null}, ${COLORS.includes(p.color) ? p.color : 'white'},
                   ${String(p.author_name ?? '선생님').slice(0, 40)}, ${MCP_AUTHOR_HASH}, true,
-                  extract(epoch from clock_timestamp()) + ${i++ * 0.001})
+                  extract(epoch from clock_timestamp()) + ${i++ * 0.001},
+                  ${p.pinned === true}, ${whenOf(p.publish_at)}, ${latOf(p.lat)}, ${lngOf(p.lng)}, ${String(p.place ?? '').slice(0, 200)})
           returning id, title`;
         created.push(row);
       }
@@ -421,9 +464,25 @@ export async function callTool(sql: Sql, siteUrl: string, name: string, args: Ar
           color = ${COLORS.includes(args.color) ? args.color : p.color},
           attachment = ${att ? sql.json(att) : null},
           section_id = ${sectionId},
-          approved = ${typeof args.approved === 'boolean' ? args.approved : p.approved}
+          approved = ${typeof args.approved === 'boolean' ? args.approved : p.approved},
+          pinned = ${typeof args.pinned === 'boolean' ? args.pinned : p.pinned},
+          publish_at = ${args.publish_at !== undefined ? whenOf(args.publish_at) : p.publish_at},
+          lat = ${args.lat !== undefined ? latOf(args.lat) : p.lat},
+          lng = ${args.lng !== undefined ? lngOf(args.lng) : p.lng},
+          place = ${args.place !== undefined ? String(args.place).slice(0, 200) : p.place}
         where id = ${p.id}
-        returning id, title, approved`;
+        returning id, title, approved, pinned, publish_at`;
+      if (args.grade !== undefined) {
+        const [b] = await sql`select settings from public.boards where id = ${p.board_id}`;
+        if ((b.settings?.reactions ?? 'like') !== 'grade') throw new ToolError('이 보드는 점수(grade) 반응이 아니에요. update_board로 reactions를 grade로 바꿔 주세요.');
+        const g = Math.round(Number(args.grade));
+        if (!Number.isFinite(g) || g < 0 || g > 100) throw new ToolError('점수는 0부터 100까지예요.');
+        if (g === 0) await sql`delete from public.reactions where post_id = ${p.id} and token_hash = 'grade'`;
+        else await sql`insert into public.reactions (post_id, token_hash, value) values (${p.id}, 'grade', ${g})
+                       on conflict (post_id, token_hash) do update set value = excluded.value`;
+        await sql`select public.cb_refresh_reactions(${p.id})`;
+        return { ...row, grade: g || null };
+      }
       return row;
     }
 
@@ -444,6 +503,17 @@ export async function callTool(sql: Sql, siteUrl: string, name: string, args: Ar
       return { deleted: rows.length };
     }
 
+    case 'remake_board': {
+      const b = await findBoard(sql, args.board);
+      const [{ r }] = await sql`select public.cb_remake_board(${b.id}, ${args.title ? String(args.title) : null}, ${args.with_posts === true}) as r`;
+      return {
+        slug: r.slug,
+        title: r.board.title,
+        link: boardLink(siteUrl, r.slug),
+        admin_link: boardLink(siteUrl, r.slug, r.admin_key),
+      };
+    }
+
     case 'add_comment': {
       const [p] = await sql`select id, board_id from public.posts where id = ${String(args.post_id)}`;
       if (!p) throw new ToolError('글을 찾을 수 없어요.');
@@ -460,7 +530,7 @@ export async function callTool(sql: Sql, siteUrl: string, name: string, args: Ar
       const b = await findBoard(sql, args.board);
       const posts = await sql`
         select p.id, s.title as section, s.position as spos, p.title, p.body, p.attachment, p.author_name,
-               p.approved, p.reactions, p.created_at, p.position
+               p.approved, p.reactions, p.created_at, p.position, p.poll_counts, p.place
           from public.posts p left join public.sections s on s.id = p.section_id
          where p.board_id = ${b.id} and (p.approved or ${Boolean(args.include_pending)})
          order by s.position nulls last, p.position, p.created_at`;
@@ -478,7 +548,14 @@ export async function callTool(sql: Sql, siteUrl: string, name: string, args: Ar
         lines.push(`### ${p.title || '(제목 없음)'}${p.approved ? '' : ' [승인 대기]'}`);
         lines.push(`- 작성자: ${p.author_name || '이름 없음'} · ${new Date(p.created_at).toISOString().slice(0, 16).replace('T', ' ')} UTC`);
         if (p.reactions?.count) lines.push(`- 반응: ${JSON.stringify(p.reactions)}`);
-        if (p.attachment?.url) lines.push(`- 첨부: ${p.attachment.url}`);
+        if (p.attachment?.type === 'poll') {
+          const counts = p.poll_counts ?? {};
+          lines.push(`- 투표: ${p.attachment.question || ''}`);
+          p.attachment.options.forEach((o: string, i: number) => lines.push(`  - ${o}: ${counts[i] ?? 0}표`));
+        } else if (p.attachment?.type === 'album') {
+          lines.push(`- 사진 ${p.attachment.items.length}장: ${p.attachment.items.map((x: Args) => x.url).join(' ')}`);
+        } else if (p.attachment?.url) lines.push(`- 첨부(${p.attachment.type}): ${p.attachment.url}`);
+        if (p.place) lines.push(`- 장소: ${p.place}`);
         if (p.body) lines.push('', p.body);
         for (const c of byPost.get(p.id) ?? []) lines.push(`> 💬 ${c.author_name || '이름 없음'}: ${c.body}`);
         lines.push('');

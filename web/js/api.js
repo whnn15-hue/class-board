@@ -27,7 +27,7 @@ export function randomHex(bytes = 16) {
 
 function supabaseApi(url, anonKey) {
   const client = window.supabase.createClient(url, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce', storageKey: 'cb-auth' },
     realtime: { params: { eventsPerSecond: 20 } },
   });
 
@@ -61,28 +61,78 @@ function supabaseApi(url, anonKey) {
     updatePost: (id, token, patch, adminKey) =>
       rpc('update_post', { p_id: id, p_token: token, p_patch: patch, p_admin_key: adminKey || null }),
     deletePost: (id, token, adminKey) => rpc('delete_post', { p_id: id, p_token: token, p_admin_key: adminKey || null }),
-    react: (postId, token, value) => rpc('react', { p_post_id: postId, p_token: token, p_value: value }),
+    react: (postId, token, value, adminKey) =>
+      rpc('react', { p_post_id: postId, p_token: token, p_value: value, p_admin_key: adminKey || null }),
+    votePoll: (postId, token, choice) => rpc('vote_poll', { p_post_id: postId, p_token: token, p_choice: choice }),
+    remakeBoard: (slug, adminKey, title, withPosts) =>
+      rpc('remake_board', { p_slug: slug, p_admin_key: adminKey, p_title: title || null, p_with_posts: !!withPosts }),
+
+    // 구글 로그인 (선택)
+    auth: {
+      available: true,
+      async user() {
+        const { data } = await client.auth.getSession();
+        return data.session?.user || null;
+      },
+      onChange(fn) {
+        client.auth.onAuthStateChange((_e, session) => fn(session?.user || null));
+      },
+      async signIn() {
+        const back = location.origin + location.pathname;
+        const { error } = await client.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: back, queryParams: { prompt: 'select_account' } },
+        });
+        if (error) {
+          if (/not enabled|provider/i.test(error.message)) throw new Error('구글 로그인이 아직 켜져 있지 않아요. 선생님께 알려 주세요.');
+          throw new Error(error.message);
+        }
+      },
+      async signOut() {
+        await client.auth.signOut();
+      },
+    },
+
+    // 유튜브 검색: 서버에 유튜브 키가 있을 때만 돼요.
+    async youtubeSearch(q) {
+      const r = await fetch(`${url}/functions/v1/yt-search?q=${encodeURIComponent(q)}`, {
+        headers: { apikey: anonKey, Authorization: 'Bearer ' + anonKey },
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) throw Object.assign(new Error(d.error || '유튜브 검색이 안 돼요.'), { noKey: r.status === 501 });
+      return d.items || [];
+    },
     addComment: (postId, token, name, body) =>
       rpc('add_comment', { p_post_id: postId, p_token: token, p_name: name, p_body: body }),
     deleteComment: (id, token, adminKey) =>
       rpc('delete_comment', { p_id: id, p_token: token, p_admin_key: adminKey || null }),
     teacherBoards: (key) => rpc('teacher_boards', { p_teacher_key: key }),
 
-    async uploadImage(boardId, blob, ext) {
+    async uploadImage(boardId, blob, ext, type) {
       const path = `${boardId}/${Date.now()}-${randomHex(6)}.${ext}`;
       const { error } = await client.storage.from('uploads').upload(path, blob, {
-        contentType: blob.type,
+        contentType: type || blob.type || 'application/octet-stream',
         cacheControl: '31536000',
         upsert: false,
       });
-      if (error) throw new Error('사진을 올리지 못했어요. ' + (error.message || ''));
+      if (error) {
+        const m = error.message || '';
+        if (/size|large|exceed/i.test(m)) throw new Error('파일이 너무 커요. 25MB까지 올릴 수 있어요.');
+        if (/mime|type/i.test(m)) throw new Error('이 종류의 파일은 올릴 수 없어요.');
+        throw new Error('파일을 올리지 못했어요. ' + m);
+      }
       return client.storage.from('uploads').getPublicUrl(path).data.publicUrl;
     },
 
-    subscribe(slug, adminTopic, onEvent, onStatus) {
+    subscribe(slug, adminTopic, onEvent, onStatus, onPresence, me) {
       const subs = [];
-      const pub = client.channel('board:' + slug, { config: { broadcast: { self: false } } });
-      pub.on('broadcast', { event: 'change' }, (m) => onEvent(m.payload)).subscribe((s) => onStatus(s));
+      const pub = client.channel('board:' + slug, { config: { broadcast: { self: false }, presence: { key: me || randomHex(6) } } });
+      pub.on('broadcast', { event: 'change' }, (m) => onEvent(m.payload));
+      pub.on('presence', { event: 'sync' }, () => onPresence && onPresence(Object.keys(pub.presenceState()).length));
+      pub.subscribe((s) => {
+        onStatus(s);
+        if (s === 'SUBSCRIBED') pub.track({ at: Date.now() }).catch(() => {});
+      });
       channels.set(slug, pub);
       subs.push(pub);
       if (adminTopic) {
@@ -151,13 +201,30 @@ function demoApi() {
   };
   const clip = (s, n) => String(s ?? '').slice(0, n);
   const COLORS = ['white', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'gray'];
+  const okUrl = (u) => /^(https?:|data:|blob:)/i.test(u || '');
   const cleanAtt = (a) => {
     if (!a || typeof a !== 'object') return null;
-    if (!['image', 'link', 'video', 'file'].includes(a.type)) return null;
-    if (!/^(https?:|data:image\/)/i.test(a.url || '')) return null;
-    const thumb = /^(https?:|data:image\/)/i.test(a.thumb || '') ? a.thumb : null;
-    return { type: a.type, url: a.url, name: clip(a.name, 200), thumb };
+    if (a.type === 'poll') {
+      const options = (Array.isArray(a.options) ? a.options : []).filter((o) => typeof o === 'string' && o.trim()).slice(0, 8).map((o) => clip(o, 100));
+      return options.length >= 2 ? { type: 'poll', question: clip(a.question, 300), options, multi: false } : null;
+    }
+    if (a.type === 'album') {
+      const items = (Array.isArray(a.items) ? a.items : []).filter((i) => okUrl(i?.url)).slice(0, 10)
+        .map((i) => ({ url: i.url, thumb: okUrl(i.thumb) ? i.thumb : null }));
+      return items.length ? { type: 'album', url: items[0].url, items, name: clip(a.name, 200) } : null;
+    }
+    if (!['image', 'link', 'video', 'file', 'audio'].includes(a.type)) return null;
+    if (!okUrl(a.url)) return null;
+    const out = { type: a.type, url: a.url, name: clip(a.name, 200), thumb: okUrl(a.thumb) ? a.thumb : null };
+    for (const k of ['mime', 'source', 'credit']) if (a[k]) out[k] = clip(a[k], 200);
+    if (Number.isFinite(a.size)) out.size = a.size;
+    return out;
   };
+  const BAD = /(씨발|시발|씨빨|ㅅㅂ|ㅆㅂ|병신|ㅂㅅ|븅신|개새|새끼|좆|존나|졸라|좃|미친놈|미친년|미친새|지랄|ㅈㄹ|닥쳐|꺼져|엿먹|썅|염병|느금|니애미|니미|애미|애비|fuck|shit|bitch)/;
+  const bad = (t) => BAD.test(String(t || '').toLowerCase().replace(/[\s\p{P}\p{S}0-9]/gu, ''));
+  const visible = (p) => p.approved && (!p.publish_at || p.publish_at <= now());
+  const LAYOUTS = ['wall', 'grid', 'stream', 'columns', 'canvas', 'timeline', 'map', 'table', 'rows'];
+  const meOf = async (token) => sha256(token);
   const summary = (db, postId) => {
     const rs = Object.values(db.reactions).filter((r) => r.post_id === postId);
     return {
@@ -168,7 +235,7 @@ function demoApi() {
     };
   };
   const postEvent = (b, p, wasApproved) => {
-    if (p.approved) send(b.slug, { type: 'post', op: 'UPSERT', row: p });
+    if (visible(p)) send(b.slug, { type: 'post', op: 'UPSERT', row: p });
     else {
       if (wasApproved) send(b.slug, { type: 'post', op: 'DELETE', id: p.id });
       send(b.slug, { type: 'post', op: 'UPSERT', row: p }, false);
@@ -195,7 +262,7 @@ function demoApi() {
         updated_at: now(),
       };
       db.boards[b.id] = b;
-      if (b.layout === 'columns') {
+      if (b.layout === 'columns' || b.layout === 'rows') {
         [1, 2, 3].forEach((i) => {
           const s = { id: uuid(), board_id: b.id, title: '섹션 ' + i, position: i, created_at: now(), updated_at: now() };
           db.sections[s.id] = s;
@@ -212,12 +279,16 @@ function demoApi() {
       const admin = await isAdmin(b, adminKey);
       const me = await sha256(token);
       const posts = Object.values(db.posts)
-        .filter((p) => p.board_id === b.id && (p.approved || admin || p.author_token_hash === me))
+        .filter((p) => p.board_id === b.id && (visible(p) || admin || p.author_token_hash === me))
         .sort((a, c) => a.created_at.localeCompare(c.created_at));
-      const visible = new Set(posts.filter((p) => p.approved || admin).map((p) => p.id));
+      const shown = new Set(posts.filter((p) => visible(p) || admin).map((p) => p.id));
       const my = {};
       Object.values(db.reactions).forEach((r) => {
         if (r.token_hash === me && db.posts[r.post_id]?.board_id === b.id) my[r.post_id] = r.value;
+      });
+      const votes = {};
+      Object.values(db.votes || {}).forEach((v) => {
+        if (v.token_hash === me && db.posts[v.post_id]?.board_id === b.id) votes[v.post_id] = v.choice;
       });
       return {
         board: { ...pub(b), is_admin: admin, ...(admin ? { admin_topic: b.admin_topic } : {}) },
@@ -226,9 +297,11 @@ function demoApi() {
           .sort((a, c) => a.position - c.position),
         posts,
         comments: Object.values(db.comments)
-          .filter((c) => c.board_id === b.id && visible.has(c.post_id))
+          .filter((c) => c.board_id === b.id && shown.has(c.post_id))
           .sort((a, c) => a.created_at.localeCompare(c.created_at)),
         my_reactions: my,
+        my_votes: votes,
+        me: null,
       };
     },
 
@@ -240,7 +313,7 @@ function demoApi() {
       if (patch.title !== undefined) b.title = clip(patch.title, 200) || b.title;
       if (patch.description !== undefined) b.description = clip(patch.description, 1000);
       if (patch.icon !== undefined) b.icon = clip(patch.icon, 16) || b.icon;
-      if (['wall', 'grid', 'stream', 'columns', 'canvas', 'timeline'].includes(patch.layout)) b.layout = patch.layout;
+      if (LAYOUTS.includes(patch.layout)) b.layout = patch.layout;
       if (patch.settings && typeof patch.settings === 'object') b.settings = { ...b.settings, ...patch.settings };
       b.updated_at = now();
       if ((b.settings.reactions || 'like') !== oldRx) {
@@ -254,7 +327,7 @@ function demoApi() {
           }
         });
       }
-      if (b.layout === 'columns' && !Object.values(db.sections).some((s) => s.board_id === b.id)) {
+      if ((b.layout === 'columns' || b.layout === 'rows') && !Object.values(db.sections).some((s) => s.board_id === b.id)) {
         const s = { id: uuid(), board_id: b.id, title: '섹션 1', position: 1, created_at: now(), updated_at: now() };
         db.sections[s.id] = s;
         send(b.slug, { type: 'section', op: 'UPSERT', row: s });
@@ -317,7 +390,9 @@ function demoApi() {
       if (!b) fail('보드를 찾을 수 없어요.');
       const admin = await isAdmin(b, adminKey);
       if (b.settings.locked && !admin) fail('지금은 글을 쓸 수 없어요.');
+      if (b.settings.frozen && !admin) fail('이 보드는 얼려 있어서 지금은 바꿀 수 없어요.');
       const att = cleanAtt(post.attachment);
+      const num = (v, lo, hi) => (Number.isFinite(+v) && v !== null && v !== '' && +v >= lo && +v <= hi ? +v : null);
       if (!String(post.title || '').trim() && !String(post.body || '').trim() && !att) fail('내용을 써 주세요.');
       const p = {
         id: uuid(),
@@ -329,10 +404,19 @@ function demoApi() {
         color: COLORS.includes(post.color) ? post.color : 'white',
         author_name: clip(post.author_name, 40),
         author_token_hash: await sha256(token),
-        approved: admin || !b.settings.approval,
+        approved: admin || (!b.settings.approval && !(b.settings.filter !== false && bad([post.title, post.body, post.author_name].join(' ')))),
         position: post.position ?? Date.now() / 1000,
         x: post.x ?? null,
         y: post.y ?? null,
+        lat: num(post.lat, -90, 90),
+        lng: num(post.lng, -180, 180),
+        place: clip(post.place, 200),
+        pinned: admin && !!post.pinned,
+        publish_at: admin && post.publish_at ? new Date(post.publish_at).toISOString() : null,
+        connect_to: null,
+        poll_counts: {},
+        author_avatar: '',
+        author_user_id: null,
         reactions: { count: 0, sum: 0, up: 0, down: 0 },
         comment_count: 0,
         created_at: now(),
@@ -351,7 +435,9 @@ function demoApi() {
       const b = db.boards[p.board_id];
       const admin = await isAdmin(b, adminKey);
       if (!admin && p.author_token_hash !== (await sha256(token))) fail('내가 쓴 글만 고칠 수 있어요.');
-      const was = p.approved;
+      if (b.settings.frozen && !admin) fail('이 보드는 얼려 있어서 지금은 바꿀 수 없어요.');
+      if (patch.connect_to && (!db.posts[patch.connect_to] || db.posts[patch.connect_to].board_id !== b.id || patch.connect_to === id)) fail('같은 보드의 다른 글과만 이을 수 있어요.');
+      const was = visible(p);
       if ('title' in patch) p.title = clip(patch.title, 200);
       if ('body' in patch) p.body = clip(patch.body, 5000);
       if ('attachment' in patch) p.attachment = cleanAtt(patch.attachment);
@@ -361,6 +447,13 @@ function demoApi() {
       if ('x' in patch) p.x = patch.x;
       if ('y' in patch) p.y = patch.y;
       if (admin && 'approved' in patch) p.approved = !!patch.approved;
+      if ('lat' in patch) p.lat = patch.lat;
+      if ('lng' in patch) p.lng = patch.lng;
+      if ('place' in patch) p.place = clip(patch.place, 200);
+      if ('connect_to' in patch) p.connect_to = patch.connect_to || null;
+      if (admin && 'pinned' in patch) p.pinned = !!patch.pinned;
+      if (admin && 'publish_at' in patch) p.publish_at = patch.publish_at ? new Date(patch.publish_at).toISOString() : null;
+      if (!admin && b.settings.filter !== false && p.approved && ('title' in patch || 'body' in patch) && bad(p.title + ' ' + p.body)) p.approved = false;
       p.updated_at = now();
       save(db);
       postEvent(b, p, was);
@@ -375,18 +468,27 @@ function demoApi() {
       if (!(await isAdmin(b, adminKey)) && p.author_token_hash !== (await sha256(token))) fail('내가 쓴 글만 지울 수 있어요.');
       delete db.posts[id];
       Object.keys(db.comments).forEach((k) => db.comments[k].post_id === id && delete db.comments[k]);
+      Object.values(db.posts).forEach((x) => {
+        if (x.connect_to === id) x.connect_to = null;
+      });
       save(db);
       send(b.slug, { type: 'post', op: 'DELETE', id });
       return true;
     },
 
-    async react(postId, token, value) {
+    async react(postId, token, value, adminKey) {
       const db = load();
       const p = db.posts[postId];
-      if (!p || !p.approved) fail('글을 찾을 수 없어요.');
+      if (!p || !visible(p)) fail('글을 찾을 수 없어요.');
       const b = db.boards[p.board_id];
+      if (b.settings.frozen) fail('이 보드는 얼려 있어서 지금은 바꿀 수 없어요.');
       const kind = b.settings.reactions || 'like';
-      const me = await sha256(token);
+      let me = await sha256(token);
+      if (kind === 'grade') {
+        if (!(await isAdmin(b, adminKey))) fail('점수는 선생님만 줄 수 있어요.');
+        me = 'grade';
+        value = value == null ? 0 : Math.max(0, Math.min(100, value));
+      }
       const k = postId + ':' + me;
       if (kind === 'none' || !value) delete db.reactions[k];
       else {
@@ -406,9 +508,11 @@ function demoApi() {
     async addComment(postId, token, name, body) {
       const db = load();
       const p = db.posts[postId];
-      if (!p || !p.approved) fail('글을 찾을 수 없어요.');
+      if (!p || !visible(p)) fail('글을 찾을 수 없어요.');
       const b = db.boards[p.board_id];
       if (b.settings.comments === false) fail('이 보드는 댓글을 받지 않아요.');
+      if (b.settings.frozen) fail('이 보드는 얼려 있어서 지금은 바꿀 수 없어요.');
+      if (b.settings.filter !== false && bad(body + ' ' + name)) fail('고운 말로 다시 써 주세요.');
       if (!String(body || '').trim()) fail('댓글 내용을 써 주세요.');
       const c = {
         id: uuid(),
@@ -438,6 +542,59 @@ function demoApi() {
       return true;
     },
 
+    async votePoll(postId, token, choice) {
+      const db = load();
+      db.votes = db.votes || {};
+      const p = db.posts[postId];
+      if (!p || !visible(p) || p.attachment?.type !== 'poll') fail('투표를 찾을 수 없어요.');
+      const b = db.boards[p.board_id];
+      if (b.settings.frozen) fail('이 보드는 얼려 있어서 지금은 바꿀 수 없어요.');
+      const me = await sha256(token);
+      const k = postId + ':' + me;
+      if (choice == null || choice < 0 || choice >= p.attachment.options.length) delete db.votes[k];
+      else db.votes[k] = { post_id: postId, token_hash: me, choice };
+      const counts = {};
+      Object.values(db.votes).forEach((v) => {
+        if (v.post_id === postId) counts[v.choice] = (counts[v.choice] || 0) + 1;
+      });
+      p.poll_counts = counts;
+      p.updated_at = now();
+      save(db);
+      send(b.slug, { type: 'post', op: 'UPSERT', row: p });
+      return counts;
+    },
+
+    async remakeBoard(slug, adminKey, title, withPosts) {
+      const db = load();
+      const b = boardBySlug(db, slug);
+      if (!b || !(await isAdmin(b, adminKey))) fail('관리자만 복제할 수 있어요.');
+      const res = await this.createBoard({ title: title || b.title + ' (복사본)', layout: b.layout, icon: b.icon, description: b.description, settings: b.settings });
+      const db2 = load();
+      const nb = boardBySlug(db2, res.slug);
+      Object.keys(db2.sections).forEach((k) => db2.sections[k].board_id === nb.id && delete db2.sections[k]);
+      const map = {};
+      Object.values(db2.sections).filter((s) => s.board_id === b.id).forEach((s) => {
+        const ns = { ...s, id: uuid(), board_id: nb.id, created_at: now(), updated_at: now() };
+        map[s.id] = ns.id;
+        db2.sections[ns.id] = ns;
+      });
+      if (withPosts) {
+        Object.values(db2.posts).filter((p) => p.board_id === b.id && visible(p)).forEach((p) => {
+          const np = { ...p, id: uuid(), board_id: nb.id, section_id: map[p.section_id] || null, reactions: { count: 0, sum: 0, up: 0, down: 0 },
+            comment_count: 0, poll_counts: {}, connect_to: null, approved: true, publish_at: null, created_at: p.created_at, updated_at: now() };
+          db2.posts[np.id] = np;
+        });
+      }
+      save(db2);
+      return res;
+    },
+
+    auth: { available: false, user: async () => null, onChange() {}, async signIn() { fail('체험 모드에서는 로그인할 수 없어요.'); }, async signOut() {} },
+
+    async youtubeSearch() {
+      throw Object.assign(new Error('체험 모드에서는 유튜브 검색을 할 수 없어요.'), { noKey: true });
+    },
+
     async teacherBoards(key) {
       const h = await sha256(key);
       if (!teacherHash()) localStorage.setItem('cb-demo-teacher', h);
@@ -454,6 +611,7 @@ function demoApi() {
     },
 
     async uploadImage(_boardId, blob) {
+      if (blob.size > 4 * 1024 * 1024) fail('체험 모드에서는 4MB까지만 올릴 수 있어요.');
       return await new Promise((resolve, reject) => {
         const r = new FileReader();
         r.onload = () => resolve(r.result);
@@ -462,7 +620,8 @@ function demoApi() {
       });
     },
 
-    subscribe(slug, adminTopic, onEvent, onStatus) {
+    subscribe(slug, adminTopic, onEvent, onStatus, onPresence) {
+      setTimeout(() => onPresence && onPresence(1), 0);
       const fn = (m) => {
         if (m.slug !== slug) return;
         if (!m.isPublic && !adminTopic) return;

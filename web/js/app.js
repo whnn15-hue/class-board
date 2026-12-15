@@ -13,7 +13,24 @@ const LAYOUTS = {
   columns: { name: '칸 나누기', desc: '섹션별 칸에 모아요', icon: '🗂️' },
   canvas: { name: '캔버스', desc: '자유롭게 옮기고 배치해요', icon: '🎨' },
   timeline: { name: '타임라인', desc: '순서대로 가로로 이어요', icon: '⏳' },
+  rows: { name: '행 나누기', desc: '섹션을 가로줄로 나눠요', icon: '🧾' },
+  map: { name: '지도', desc: '장소에 글을 꽂아요', icon: '🗺️' },
+  table: { name: '표', desc: '한눈에 표로 정리해요', icon: '📋' },
 };
+
+const TEMPLATES = [
+  { icon: '🧠', title: 'KWL 차트', desc: '알고 있는 것 · 알고 싶은 것 · 배운 것', layout: 'columns', sections: ['K 알고 있는 것', 'W 알고 싶은 것', 'L 배운 것'], bg: 'lavender' },
+  { icon: '⚖️', title: '찬반 토론', desc: '찬성과 반대로 나눠 의견 모으기', layout: 'columns', sections: ['👍 찬성', '👎 반대'], settings: { reactions: 'vote' }, bg: 'peach' },
+  { icon: '🙋', title: '질문 받기', desc: '좋아요 많은 질문이 위로', layout: 'stream', settings: { sort: 'popular' }, bg: 'sky' },
+  { icon: '✅', title: '출석 체크', desc: '오늘 기분과 함께 이름 남기기', layout: 'grid', settings: { comments: false }, bg: 'mint' },
+  { icon: '💡', title: '브레인스토밍', desc: '자유롭게 붙이고 선으로 잇기', layout: 'canvas', bg: 'paper' },
+  { icon: '👥', title: '모둠 활동', desc: '모둠별로 한 줄씩', layout: 'rows', sections: ['1모둠', '2모둠', '3모둠', '4모둠'], bg: 'cream' },
+  { icon: '🌟', title: '연수 소감', desc: '별점과 함께 한 줄 소감', layout: 'wall', settings: { reactions: 'star' }, bg: 'sunset' },
+  { icon: '🖼️', title: '작품 전시회', desc: '선생님 확인 뒤 공개되는 갤러리', layout: 'grid', settings: { approval: true, reactions: 'like' }, bg: 'gray' },
+  { icon: '📍', title: '우리 동네 지도', desc: '장소마다 이야기 꽂기', layout: 'map', bg: 'sky' },
+  { icon: '📖', title: '독서 기록', desc: '읽은 순서대로 이어 가기', layout: 'timeline', bg: 'lemon' },
+  { icon: '💯', title: '과제 제출', desc: '선생님이 점수를 매겨요', layout: 'table', settings: { reactions: 'grade', approval: false }, bg: 'gray' },
+];
 
 const BACKGROUNDS = {
   sky: { css: 'linear-gradient(135deg,#a1c4fd 0%,#c2e9fb 100%)' },
@@ -51,6 +68,11 @@ const DEFAULT_SETTINGS = {
   showAuthor: true,
   sort: 'new',
   useSections: false,
+  loginRequired: false,
+  frozen: false,
+  filter: true,
+  showTime: true,
+  backgroundImage: '',
 };
 
 // ------------------------------------------------------------------
@@ -60,7 +82,7 @@ const DEFAULT_SETTINGS = {
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const safeUrl = (u) => (/^https?:\/\//i.test(u || '') || /^data:image\//i.test(u || '') ? u : '');
+const safeUrl = (u) => (/^https?:\/\//i.test(u || '') || /^data:(image\/(png|jpe?g|gif|webp)|audio\/|video\/|application\/pdf)/i.test(u || '') ? u : '');
 const ls = {
   get: (k, d = null) => {
     try {
@@ -81,6 +103,40 @@ const ls = {
 function linkify(text) {
   return esc(text).replace(/(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, (u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`);
 }
+
+// 글자 꾸미기: **굵게**, *기울임*, ~~취소선~~, - 목록
+function fmt(text) {
+  return linkify(text)
+    .split('\n')
+    .map((line) => line.replace(/^\s*[-•]\s+/, '• '))
+    .join('\n')
+    .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\w)/g, '$1<i>$2</i>')
+    .replace(/~~([^~\n]+)~~/g, '<s>$1</s>');
+}
+
+function avatarHtml(name, url, cls = 'ava') {
+  if (/^https:\/\//.test(url || '')) return `<img class="${cls}" src="${esc(url)}" alt="" referrerpolicy="no-referrer" loading="lazy" />`;
+  return `<span class="${cls}" style="background:${avatarColor(name)}">${esc((name || '?').trim().slice(0, 1) || '?')}</span>`;
+}
+
+function fileSize(n) {
+  if (!n) return '';
+  if (n < 1024 * 1024) return Math.max(1, Math.round(n / 1024)) + 'KB';
+  return (n / 1024 / 1024).toFixed(1) + 'MB';
+}
+
+function fileIcon(name = '', mime = '') {
+  const e = (name.split('.').pop() || '').toLowerCase();
+  if (mime === 'application/pdf' || e === 'pdf') return '📕';
+  if (/^(ppt|pptx|key)$/.test(e)) return '📙';
+  if (/^(xls|xlsx|csv)$/.test(e)) return '📗';
+  if (/^(doc|docx|hwp|hwpx|txt)$/.test(e)) return '📘';
+  if (/^(zip)$/.test(e)) return '🗜️';
+  return '📄';
+}
+
+const cssUrl = (u) => `url("${String(u).replace(/["\\\n\r]/g, '')}")`;
 
 function timeAgo(iso) {
   const d = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -215,11 +271,24 @@ const S = {
   dragging: false,
   fresh: new Set(),
   openPostId: null,
+  user: null,
+  myVotes: {},
+  viewers: 0,
+  query: '',
+  map: null,
+  connectFrom: null,
 };
 
 const isAdmin = () => !!S.board?.is_admin;
 const settings = () => ({ ...DEFAULT_SETTINGS, ...(S.board?.settings || {}) });
-const isMine = (row) => row && S.myHash && row.author_token_hash === S.myHash;
+const isMine = (row) =>
+  !!row && ((S.myHash && row.author_token_hash === S.myHash) || (!!S.user && row.author_user_id === S.user.id));
+const isScheduled = (p) => !!p.publish_at && new Date(p.publish_at).getTime() > Date.now();
+const isPublic = (p) => p.approved && !isScheduled(p);
+const canWrite = () => isAdmin() || (!settings().locked && !settings().frozen);
+const needLogin = () => settings().loginRequired && !S.user && !isAdmin();
+const userName = () => S.user?.user_metadata?.full_name || S.user?.user_metadata?.name || S.user?.email?.split('@')[0] || '';
+const userAvatar = () => S.user?.user_metadata?.avatar_url || S.user?.user_metadata?.picture || '';
 const canEdit = (p) => isAdmin() || isMine(p);
 const commentsOf = (postId) =>
   [...S.comments.values()].filter((c) => c.post_id === postId).sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -253,6 +322,10 @@ function parseRoute() {
 
 async function route() {
   closeAll();
+  if (S.map) {
+    S.map.remove();
+    S.map = null;
+  }
   if (S.unsub) {
     S.unsub();
     S.unsub = null;
@@ -285,8 +358,16 @@ function layoutThumb(key) {
     columns: [[6, 6, 26, 8], [6, 18, 26, 16], [6, 38, 26, 14], [37, 6, 26, 8], [37, 18, 26, 22], [68, 6, 26, 8], [68, 18, 26, 12]],
     canvas: [[8, 10, 22, 18], [46, 6, 22, 16], [70, 30, 22, 20], [24, 38, 24, 18]],
     timeline: [[6, 30, 20, 22], [30, 30, 20, 22], [54, 30, 20, 22], [78, 30, 18, 22]],
+    rows: [[6, 6, 88, 5], [6, 14, 26, 14], [36, 14, 26, 14], [6, 36, 88, 5], [6, 44, 26, 14], [36, 44, 26, 14], [66, 44, 26, 14]],
+    map: [[20, 20, 8, 10], [55, 35, 8, 10], [35, 55, 8, 10], [75, 15, 8, 10]],
+    table: [[6, 8, 88, 8], [6, 20, 88, 8], [6, 32, 88, 8], [6, 44, 88, 8], [6, 56, 88, 4]],
   }[key];
-  const line = key === 'timeline' ? '<i style="left:4%;top:20%;width:92%;height:3px;background:#3b5bfd"></i>' : '';
+  const line =
+    key === 'timeline' ? '<i style="left:4%;top:20%;width:92%;height:3px;background:#3b5bfd"></i>' :
+    key === 'map' ? '<i style="left:0;top:0;width:100%;height:100%;background:linear-gradient(135deg,#cfe8d5,#bfdcf3);border-radius:0"></i>' : '';
+  if (key === 'map') {
+    return line + boxes.map(([x, y]) => `<i style="left:${x}%;top:${y}%;width:9px;height:9px;border-radius:50% 50% 50% 0;background:#ef4b4b;transform:rotate(-45deg)"></i>`).join('');
+  }
   return (
     line +
     boxes.map(([x, y, w, h]) => `<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')
@@ -302,7 +383,9 @@ function renderHome() {
     <div class="home">
       <div class="home-top">
         <div class="logo"><div class="logo-mark">✦</div>우리 보드</div>
+        <span class="spacer"></span>
         <span class="muted">${api.mode === 'demo' ? '체험 모드' : ''}</span>
+        ${loginHtml()}
       </div>
       ${
         api.mode === 'demo'
@@ -320,6 +403,13 @@ function renderHome() {
           </button>`
           )
           .join('')}
+      </div>
+
+      <h2>템플릿으로 시작하기</h2>
+      <div class="template-grid">
+        ${TEMPLATES.map((t, i) => `<button class="template-card" data-act="new-board" data-layout="${t.layout}" data-template="${i}">
+            <span class="tc-icon" style="background:${(BACKGROUNDS[t.bg] || BACKGROUNDS.sky).css}">${t.icon}</span>
+            <span><b>${esc(t.title)}</b><span>${esc(t.desc)}</span></span></button>`).join('')}
       </div>
 
       <h2>선생님 코드</h2>
@@ -390,12 +480,30 @@ async function loadTeacherBoards() {
   }
 }
 
-function newBoardModal(layout) {
+function loginHtml() {
+  if (!api.auth.available) return '';
+  if (S.user) {
+    return `<button class="user-chip" data-act="user-menu" title="${esc(userName())}">${avatarHtml(userName(), userAvatar(), 'ava sm')}<span class="un">${esc(userName())}</span></button>`;
+  }
+  return `<button class="btn small google-btn" data-act="login"><span class="g">G</span> 구글로 로그인</button>`;
+}
+
+async function login() {
+  try {
+    sessionStorage.setItem('cb-return', location.hash || '#/');
+    await api.auth.signIn();
+  } catch (e) {
+    toast(errMsg(e), true);
+  }
+}
+
+function newBoardModal(layout, tplIndex) {
+  const tpl = tplIndex != null ? TEMPLATES[tplIndex] : null;
   const m = modal({
-    title: `${LAYOUTS[layout].icon} ${LAYOUTS[layout].name} 보드 만들기`,
+    title: tpl ? `${tpl.icon} ${esc(tpl.title)} 만들기` : `${LAYOUTS[layout].icon} ${LAYOUTS[layout].name} 보드 만들기`,
     body: `
       <div class="field"><label for="nb-title">보드 제목</label>
-        <input type="text" id="nb-title" maxlength="200" placeholder="예: 3학년 2반 독서 감상" /></div>
+        <input type="text" id="nb-title" maxlength="200" placeholder="예: 3학년 2반 독서 감상" value="${esc(tpl?.title || '')}" /></div>
       <div class="field"><label for="nb-desc">설명 (선택)</label>
         <input type="text" id="nb-desc" maxlength="1000" placeholder="예: 이번 주에 읽은 책을 소개해 주세요" /></div>
       <div class="field"><span class="label">아이콘</span>
@@ -406,8 +514,13 @@ function newBoardModal(layout) {
           .join('')}</div></div>`,
     foot: `<button class="btn" data-close>취소</button><button class="btn primary" id="nb-go">만들기</button>`,
   });
-  let icon = ICONS[0];
-  let bg = 'sky';
+  let icon = tpl?.icon || ICONS[0];
+  let bg = tpl?.bg || 'sky';
+  if (tpl) {
+    m.querySelectorAll('#nb-icons button').forEach((x) => x.classList.remove('on'));
+    m.querySelectorAll('#nb-bg button').forEach((x) => x.classList.toggle('on', x.dataset.bg === bg));
+    $('#nb-desc', m).value = tpl.desc;
+  }
   $('#nb-icons', m).onclick = (e) => {
     const b = e.target.closest('[data-icon]');
     if (!b) return;
@@ -429,9 +542,23 @@ function newBoardModal(layout) {
         description: $('#nb-desc', m).value.trim(),
         icon,
         layout,
-        settings: { ...DEFAULT_SETTINGS, background: bg, sort: ['columns', 'timeline', 'canvas'].includes(layout) ? 'old' : 'new' },
+        settings: {
+          ...DEFAULT_SETTINGS,
+          background: bg,
+          sort: ['columns', 'timeline', 'canvas', 'rows', 'table', 'map'].includes(layout) ? 'old' : 'new',
+          ...(tpl?.settings || {}),
+        },
       });
       ls.set('cb-admin-' + res.slug, res.admin_key);
+      if (tpl?.sections) {
+        // 템플릿 섹션으로 바꿔요: 기본 섹션 이름을 바꾸고 모자라면 더하고 남으면 지워요.
+        const data = await api.getBoard(res.slug, S.token, res.admin_key);
+        const have = data.sections;
+        for (let i = 0; i < tpl.sections.length; i++) {
+          await api.saveSection(res.slug, res.admin_key, have[i]?.id || null, tpl.sections[i], i + 1);
+        }
+        for (const extra of have.slice(tpl.sections.length)) await api.deleteSection(res.slug, res.admin_key, extra.id);
+      }
       rememberBoard(res.board, true);
       closeAll();
       location.hash = '#/b/' + res.slug;
@@ -453,13 +580,24 @@ async function openBoard(slug) {
   const ok = await loadBoard();
   if (!ok) return;
   render();
-  S.unsub = api.subscribe(slug, S.board.admin_topic, onEvent, (status) => {
-    const was = S.live;
-    S.live = status === 'SUBSCRIBED';
-    renderLive();
-    if (S.live && !was && S.loadedOnce) resync();
-    S.loadedOnce = true;
-  });
+  S.unsub = api.subscribe(
+    slug,
+    S.board.admin_topic,
+    onEvent,
+    (status) => {
+      const was = S.live;
+      S.live = status === 'SUBSCRIBED';
+      renderLive();
+      if (S.live && !was && S.loadedOnce) resync();
+      S.loadedOnce = true;
+    },
+    (n) => {
+      S.viewers = n;
+      const v = $('.viewers .n');
+      if (v) v.textContent = n;
+    },
+    S.myHash.slice(0, 16)
+  );
   S.resyncTimer = setInterval(resync, isAdmin() && settings().approval ? 20000 : 60000);
 }
 
@@ -491,6 +629,7 @@ function applySnapshot(data) {
   S.posts = new Map(data.posts.map((p) => [p.id, p]));
   S.comments = new Map(data.comments.map((c) => [c.id, c]));
   S.myRx = data.my_reactions || {};
+  S.myVotes = data.my_votes || {};
 }
 
 async function resync() {
@@ -533,7 +672,7 @@ function onEvent(ev) {
       if (p) S.posts.set(ev.id, { ...p, ...ev.patch });
     } else {
       const row = ev.row;
-      if (!row.approved && !isAdmin() && !isMine(row)) S.posts.delete(row.id);
+      if (!isPublic(row) && !isAdmin() && !isMine(row)) S.posts.delete(row.id);
       else if (newer(S.posts.get(row.id), row)) {
         if (!S.posts.has(row.id)) S.fresh.add(row.id);
         S.posts.set(row.id, row);
@@ -553,7 +692,7 @@ function onEvent(ev) {
 // 내가 바꾼 것: 내 화면에 바로 반영하고 다른 화면에도 알려요.
 function localChange(ev) {
   onEvent(ev);
-  if (ev.type === 'post' && ev.op === 'UPSERT' && !ev.row.approved) return;
+  if (ev.type === 'post' && ev.op === 'UPSERT' && !isPublic(ev.row)) return;
   api.broadcast(S.slug, ev);
 }
 
@@ -567,7 +706,8 @@ function scheduleRender() {
   renderQueued = true;
   requestAnimationFrame(() => {
     renderQueued = false;
-    if (S.slug && S.board && !S.dragging) render();
+    if (S.slug && S.board && !S.dragging && !document.querySelector('.slideshow')) render();
+    else if (document.querySelector('.slideshow')) drawSlide();
   });
 }
 
@@ -583,29 +723,60 @@ function render() {
       <button class="fab" data-act="compose" title="글쓰기" aria-label="글쓰기">+</button>`;
     page = $('.board-page');
   }
-  page.className = `board-page font-${st.font}${bg.dark ? ' dark' : ''}`;
-  page.style.background = bg.css;
+  const photo = safeUrl(st.backgroundImage) && /^https?:/.test(st.backgroundImage) ? st.backgroundImage : '';
+  page.className = `board-page font-${st.font}${bg.dark || photo ? ' dark' : ''}${photo ? ' photo-bg' : ''}`;
+  page.style.background = photo ? `linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)), ${cssUrl(photo)} center/cover no-repeat` : bg.css;
   page.style.backgroundAttachment = 'fixed';
 
   const pending = [...S.posts.values()].filter((p) => !p.approved).length;
+  const scheduled = [...S.posts.values()].filter((p) => p.approved && isScheduled(p)).length;
+  const searchOpen = S.query || $('.bh-search input') === document.activeElement;
   $('.board-head').innerHTML = `
     <a href="#/" class="icon-btn" title="처음으로" aria-label="처음으로" style="text-decoration:none">←</a>
     <div class="bh-icon">${esc(b.icon)}</div>
     <div class="bh-text"><div class="bh-title">${esc(b.title)}</div>${b.description ? `<div class="bh-desc">${esc(b.description)}</div>` : ''}</div>
     <div class="bh-actions">
       <span class="live" title="${S.live ? '실시간 연결됨' : '연결 중'}"><i class="live-dot ${S.live ? 'on' : ''}"></i><span class="t">${S.live ? '실시간' : '연결 중'}</span></span>
+      <span class="viewers" title="지금 보고 있는 사람">👀 <span class="n">${S.viewers || 1}</span></span>
       ${isAdmin() && pending ? `<button class="pending-chip" data-act="scroll-pending">승인 대기 ${pending}</button>` : ''}
+      ${isAdmin() && scheduled ? `<span class="pending-chip sched" title="예약된 글">🕒 예약 ${scheduled}</span>` : ''}
+      <span class="bh-search ${searchOpen ? 'open' : ''}"><input type="search" placeholder="보드에서 찾기" value="${esc(S.query)}" aria-label="보드에서 찾기" /></span>
+      <button class="icon-btn" data-act="search" title="찾기" aria-label="찾기">🔍</button>
+      <button class="icon-btn" data-act="slideshow" title="슬라이드쇼" aria-label="슬라이드쇼">▶️</button>
       <button class="icon-btn" data-act="share" title="공유" aria-label="공유">🔗</button>
       ${isAdmin() ? `<button class="icon-btn" data-act="settings" title="보드 설정" aria-label="보드 설정">⚙️</button>` : ''}
       <button class="icon-btn" data-act="board-menu" title="더 보기" aria-label="더 보기">⋯</button>
+      ${loginHtml()}
     </div>`;
+  const si = $('.bh-search input');
+  si.oninput = () => {
+    S.query = si.value;
+    renderBody();
+  };
+  if (searchOpen && S.query) {
+    si.focus();
+    si.setSelectionRange(si.value.length, si.value.length);
+  }
 
   const fab = $('.fab');
-  fab.classList.toggle('hidden', st.locked && !isAdmin());
+  fab.classList.toggle('hidden', !canWrite());
+  renderBody();
+}
 
+function renderBody() {
+  const b = S.board;
+  const st = settings();
   const body = $('.board-body');
+  if (b.layout === 'map') {
+    renderMap(body);
+    return;
+  }
+  if (S.map) {
+    S.map.remove();
+    S.map = null;
+  }
   const scrolls = [...body.querySelectorAll('[data-scroll]')].map((el) => [el.dataset.scroll, el.scrollLeft, el.scrollTop]);
-  body.innerHTML = (st.locked ? `<div class="locked-note"><span>🔒 지금은 선생님만 글을 쓸 수 있어요</span></div>` : '') + renderLayout();
+  body.innerHTML = noticeHtml() + renderLayout();
   scrolls.forEach(([k, l, t]) => {
     const el = body.querySelector(`[data-scroll="${k}"]`);
     if (el) {
@@ -614,8 +785,32 @@ function render() {
     }
   });
   S.fresh.clear();
-  if (b.layout === 'canvas') bindCanvas();
-  if (b.layout === 'columns') bindColumnsDnD();
+  if (b.layout === 'canvas') {
+    autoPlaceCanvas();
+    bindCanvas();
+    drawConnectors();
+  }
+  if (b.layout === 'columns' || b.layout === 'rows') bindColumnsDnD();
+}
+
+function noticeHtml() {
+  const st = settings();
+  const notes = [];
+  if (st.frozen) notes.push('🧊 이 보드는 얼려 있어요. 보기만 할 수 있어요.');
+  else if (st.locked) notes.push('🔒 지금은 선생님만 글을 쓸 수 있어요');
+  else if (needLogin()) notes.push('🔑 이 보드는 구글로 로그인해야 글을 쓸 수 있어요');
+  if (S.query) notes.push(`🔍 '${esc(S.query)}' 찾는 중 · ${filteredPosts().length}개`);
+  return notes.map((n) => `<div class="locked-note"><span>${n}</span></div>`).join('');
+}
+
+function filteredPosts() {
+  const q = S.query.trim().toLowerCase();
+  const all = [...S.posts.values()];
+  if (!q) return all;
+  return all.filter((p) =>
+    [p.title, p.body, p.author_name, p.place, p.attachment?.name, p.attachment?.question, ...(p.attachment?.options || [])]
+      .some((t) => String(t || '').toLowerCase().includes(q))
+  );
 }
 
 function renderLive() {
@@ -625,13 +820,42 @@ function renderLive() {
   el.querySelector('.t').textContent = S.live ? '실시간' : '연결 중';
 }
 
-function sortedPosts(list) {
+function popularity(p) {
+  const r = p.reactions || {};
+  return (r.count || 0) * 10 + (r.sum || 0) + (p.comment_count || commentsOf(p.id).length) * 3;
+}
+
+function sortedPosts(list, byPosition = false) {
   const st = settings();
   const arr = [...list];
-  if (st.sort === 'old') arr.sort((a, b) => a.created_at.localeCompare(b.created_at));
+  if (byPosition) arr.sort((a, b) => a.position - b.position);
+  else if (st.sort === 'old') arr.sort((a, b) => a.created_at.localeCompare(b.created_at));
   else if (st.sort === 'manual') arr.sort((a, b) => a.position - b.position);
+  else if (st.sort === 'popular') arr.sort((a, b) => popularity(b) - popularity(a) || b.created_at.localeCompare(a.created_at));
   else arr.sort((a, b) => b.created_at.localeCompare(a.created_at));
-  return arr;
+  // 고정한 글은 맨 앞
+  return arr.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0));
+}
+
+// 화면에 보이는 순서 (슬라이드쇼, 내보내기에 써요)
+function orderedPosts() {
+  const b = S.board;
+  const posts = filteredPosts();
+  if (b.layout === 'columns' || b.layout === 'rows') {
+    const out = [];
+    sortedSections().forEach((s) => out.push(...sortedPosts(posts.filter((p) => p.section_id === s.id), true)));
+    out.push(...sortedPosts(posts.filter((p) => !p.section_id || !S.sections.has(p.section_id)), true));
+    return out;
+  }
+  if (b.layout === 'timeline') return [...posts].sort((a, c) => a.position - c.position);
+  if (b.layout === 'canvas' || b.layout === 'map') return [...posts].sort((a, c) => a.created_at.localeCompare(c.created_at));
+  if (settings().useSections && S.sections.size) {
+    const out = [];
+    sortedSections().forEach((s) => out.push(...sortedPosts(posts.filter((p) => p.section_id === s.id))));
+    out.push(...sortedPosts(posts.filter((p) => !p.section_id || !S.sections.has(p.section_id))));
+    return out;
+  }
+  return sortedPosts(posts);
 }
 
 function sortedSections() {
@@ -640,7 +864,8 @@ function sortedSections() {
 
 function emptyHint() {
   const st = settings();
-  if (st.locked && !isAdmin()) return `<div class="empty-hint"><div class="big">📭</div>아직 글이 없어요.</div>`;
+  if (S.query) return `<div class="empty-hint"><div class="big">🔍</div>찾는 글이 없어요.</div>`;
+  if (!canWrite()) return `<div class="empty-hint"><div class="big">📭</div>아직 글이 없어요.</div>`;
   return `<div class="empty-hint"><div class="big">👋</div><b>첫 글을 남겨 보세요!</b>
     <p class="muted">오른쪽 아래 <b>+</b> 버튼을 누르면 글을 쓸 수 있어요.</p></div>`;
 }
@@ -648,12 +873,14 @@ function emptyHint() {
 function renderLayout() {
   const b = S.board;
   const st = settings();
-  const posts = [...S.posts.values()];
+  const posts = filteredPosts();
   const cls = { wall: 'layout-wall', grid: 'layout-grid-board', stream: 'layout-stream' };
 
   if (b.layout === 'columns') return renderColumns(posts);
+  if (b.layout === 'rows') return renderColumns(posts, true);
   if (b.layout === 'canvas') return renderCanvas(posts);
   if (b.layout === 'timeline') return renderTimeline(posts);
+  if (b.layout === 'table') return renderTable(posts);
 
   if (!posts.length) return emptyHint();
   if (st.useSections && S.sections.size) {
@@ -671,28 +898,28 @@ function renderLayout() {
   return `<div class="${cls[b.layout] || 'layout-wall'}">${sortedPosts(posts).map(postCard).join('')}</div>`;
 }
 
-function renderColumns(posts) {
+function renderColumns(posts, rows = false) {
   const secs = sortedSections();
-  const st = settings();
-  const canWrite = !st.locked || isAdmin();
+  const writable = canWrite();
   const cols = secs
     .map((s) => {
-      const list = posts.filter((p) => p.section_id === s.id).sort((a, b) => a.position - b.position);
+      const list = sortedPosts(posts.filter((p) => p.section_id === s.id), true);
       return `<div class="column" data-section="${s.id}">
         <div class="column-head"><span class="ch-title">${esc(s.title)}</span><span class="ch-count">${list.length}</span>
+          ${writable && rows ? `<button class="btn small" data-act="compose" data-section="${s.id}">+ 글쓰기</button>` : ''}
           ${isAdmin() ? `<button class="icon-btn" data-act="section-menu" data-id="${s.id}" aria-label="섹션 메뉴">⋯</button>` : ''}</div>
-        ${canWrite ? `<button class="column-add" data-act="compose" data-section="${s.id}">+ 글쓰기</button>` : ''}
+        ${writable && !rows ? `<button class="column-add" data-act="compose" data-section="${s.id}">+ 글쓰기</button>` : ''}
         <div class="column-body" data-drop="${s.id}">${list.map(postCard).join('')}</div>
       </div>`;
     })
     .join('');
-  const loose = posts.filter((p) => !p.section_id || !S.sections.has(p.section_id));
+  const loose = sortedPosts(posts.filter((p) => !p.section_id || !S.sections.has(p.section_id)), true);
   const looseCol = loose.length
     ? `<div class="column" data-section=""><div class="column-head"><span class="ch-title">분류 안 됨</span><span class="ch-count">${loose.length}</span></div>
         <div class="column-body" data-drop="">${loose.map(postCard).join('')}</div></div>`
     : '';
   const add = isAdmin() ? `<div class="add-column"><button class="column-add" style="width:100%" data-act="add-section">+ 섹션 추가</button></div>` : '';
-  return `<div class="layout-columns" data-scroll="columns">${cols}${looseCol}${add}</div>`;
+  return `<div class="${rows ? 'layout-rows' : 'layout-columns'}" data-scroll="columns">${cols}${looseCol}${add}</div>`;
 }
 
 function renderCanvas(posts) {
@@ -701,10 +928,11 @@ function renderCanvas(posts) {
   let i = 0;
   const cards = list
     .map((p) => {
-      const x = p.x ?? 40 + (i % 6) * 300;
-      const y = p.y ?? 40 + Math.floor(i / 6) * 260;
+      if (p.x != null && p.y != null) return postCard(p, `left:${p.x}px;top:${p.y}px`);
+      const x = 40 + (i % 6) * 300;
+      const y = 40 + Math.floor(i / 6) * 260;
       i++;
-      return postCard(p, `left:${x}px;top:${y}px`);
+      return postCard(p, `left:${x}px;top:${y}px`).replace('<article ', '<article data-auto="1" ');
     })
     .join('');
   return `<div class="layout-canvas-wrap" data-scroll="canvas"><div class="layout-canvas">${cards}</div></div>${
@@ -714,19 +942,171 @@ function renderCanvas(posts) {
 
 function renderTimeline(posts) {
   if (!posts.length) return emptyHint();
-  const list = [...posts].sort((a, b) => a.position - b.position);
+  const list = [...posts].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || a.position - b.position);
   return `<div class="layout-timeline" data-scroll="timeline"><div class="timeline-track">${list
     .map((p) => `<div class="timeline-item"><div class="timeline-date">${esc(fullDate(p.created_at))}</div>${postCard(p)}</div>`)
     .join('')}</div></div>`;
 }
 
-function attachmentHtml(att, big = false) {
+function renderTable(posts) {
+  if (!posts.length) return emptyHint();
+  const st = settings();
+  const secs = S.sections.size > 0;
+  const list = orderedPosts();
+  const attIcon = (a) => (!a ? '' : { image: '🖼️', album: '🖼️', link: '🔗', video: '🎬', audio: '🎙️', file: fileIcon(a.name, a.mime), poll: '📊' }[a.type] || '📎');
+  return `<div class="layout-table" data-scroll="table"><table class="post-table">
+    <thead><tr><th></th>${secs ? '<th>섹션</th>' : ''}<th>제목</th><th>내용</th><th>첨부</th>${st.showAuthor ? '<th>작성자</th>' : ''}<th>시간</th>${
+      st.reactions !== 'none' ? `<th>${st.reactions === 'grade' ? '점수' : '반응'}</th>` : ''
+    }${st.comments ? '<th>💬</th>' : ''}${canEditAny() ? '<th></th>' : ''}</tr></thead>
+    <tbody>${list
+      .map((p) => {
+        const r = p.reactions || {};
+        const rx = st.reactions === 'like' ? `❤️ ${r.count || 0}` : st.reactions === 'vote' ? `👍 ${r.up || 0} · 👎 ${r.down || 0}` :
+          st.reactions === 'star' ? (r.count ? `★ ${(r.sum / r.count).toFixed(1)}` : '') : st.reactions === 'grade' ? (r.count ? `${r.sum}점` : '') : '';
+        return `<tr class="post ${p.approved ? '' : 'pending'} ${isScheduled(p) ? 'scheduled' : ''}" data-id="${p.id}" data-act="open-post">
+          <td class="t-pin">${p.pinned ? '📌' : ''}${!p.approved ? '⏳' : ''}${isScheduled(p) ? '🕒' : ''}</td>
+          ${secs ? `<td>${esc(S.sections.get(p.section_id)?.title || '')}</td>` : ''}
+          <td class="t-title"><span class="dot c-${esc(p.color || 'white')}"></span>${esc(p.title || '')}</td>
+          <td class="t-body">${esc((p.body || p.attachment?.question || '').replace(/\*\*|~~|(^|\s)\*|\*(\s|$)/g, '$1$2').slice(0, 140))}</td>
+          <td class="t-att">${attIcon(p.attachment)}</td>
+          ${st.showAuthor ? `<td class="t-author">${p.author_name ? avatarHtml(p.author_name, p.author_avatar, 'ava xs') + ' ' + esc(p.author_name) : ''}</td>` : ''}
+          <td class="t-time" title="${esc(fullDate(p.created_at))}">${timeAgo(p.created_at)}</td>
+          ${st.reactions !== 'none' ? `<td>${rx}</td>` : ''}
+          ${st.comments ? `<td>${commentsOf(p.id).length || ''}</td>` : ''}
+          ${canEditAny() ? `<td>${canEdit(p) ? '<button class="icon-btn" data-act="post-menu" aria-label="글 메뉴">⋯</button>' : ''}</td>` : ''}
+        </tr>`;
+      })
+      .join('')}</tbody></table></div>`;
+}
+
+const canEditAny = () => isAdmin() || [...S.posts.values()].some(isMine);
+
+// ------------------------------------------------------------------
+// 지도 레이아웃 (Leaflet + 오픈스트리트맵)
+// ------------------------------------------------------------------
+
+function pinIcon(p) {
+  const c = COLORS[p.color || 'white'];
+  const label = p.attachment?.type === 'image' || p.attachment?.type === 'album' ? '🖼️' : (p.author_name || p.title || '•').trim().slice(0, 1) || '•';
+  return window.L.divIcon({
+    className: 'map-pin-wrap',
+    html: `<div class="map-pin ${p.approved ? '' : 'pending'}" style="--pin:${c === '#ffffff' ? '#3b5bfd' : c}"><span>${esc(label)}</span></div>`,
+    iconSize: [34, 42],
+    iconAnchor: [17, 40],
+    popupAnchor: [0, -36],
+  });
+}
+
+function renderMap(body) {
+  if (!window.L) {
+    body.innerHTML = `<div class="empty-hint"><div class="big">🗺️</div>지도를 불러오지 못했어요.</div>`;
+    return;
+  }
+  const posts = filteredPosts();
+  const placed = posts.filter((p) => p.lat != null && p.lng != null);
+  const loose = sortedPosts(posts.filter((p) => p.lat == null || p.lng == null));
+  if (!S.map || !body.querySelector('.map-box')) {
+    if (S.map) S.map.remove();
+    body.innerHTML = `<div class="map-notes"></div><div class="layout-map"><div class="map-box"></div><aside class="map-side"></aside></div>`;
+    const map = window.L.map(body.querySelector('.map-box'), { worldCopyJump: true, zoomControl: true });
+    window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
+    }).addTo(map);
+    S.map = map;
+    S.mapLayer = window.L.layerGroup().addTo(map);
+    S.mapFitted = false;
+    map.setView([36.4, 127.8], 7);
+    map.on('click', (e) => {
+      if (!canWrite()) return;
+      if (needLogin()) return loginNeededModal();
+      composer({ at: { lat: +e.latlng.lat.toFixed(6), lng: +e.latlng.lng.toFixed(6) } });
+    });
+  }
+  body.querySelector('.map-notes').innerHTML = noticeHtml() + (canWrite() ? `<div class="locked-note"><span>📍 지도를 누르면 그 자리에 글을 쓸 수 있어요</span></div>` : '');
+  S.mapLayer.clearLayers();
+  placed.forEach((p) => {
+    const mk = window.L.marker([p.lat, p.lng], { icon: pinIcon(p), title: p.title || p.place || '' });
+    const thumb = p.attachment?.type === 'image' ? safeUrl(p.attachment.thumb) || safeUrl(p.attachment.url) : p.attachment?.type === 'album' ? safeUrl(p.attachment.items?.[0]?.thumb) || safeUrl(p.attachment.url) : '';
+    mk.bindPopup(
+      `<div class="map-pop">${thumb ? `<img src="${esc(thumb)}" alt="" />` : ''}
+        ${p.place ? `<div class="mp-place">📍 ${esc(p.place)}</div>` : ''}
+        ${p.title ? `<b>${esc(p.title)}</b>` : ''}
+        ${p.body ? `<div class="mp-body">${esc(p.body.slice(0, 120))}</div>` : ''}
+        <button class="btn small primary" data-act="open-post-id" data-id="${p.id}">크게 보기</button></div>`,
+      { maxWidth: 260 }
+    );
+    mk.addTo(S.mapLayer);
+  });
+  if (!S.mapFitted && placed.length) {
+    S.map.fitBounds(window.L.latLngBounds(placed.map((p) => [p.lat, p.lng])).pad(0.3), { maxZoom: 15 });
+    S.mapFitted = true;
+  }
+  const side = body.querySelector('.map-side');
+  side.innerHTML = `<h3>글 ${posts.length}개${loose.length ? ` · 위치 없는 글 ${loose.length}` : ''}</h3>
+    ${placed.length ? `<div class="ms-list">${sortedPosts(placed)
+      .map((p) => `<button class="ms-item" data-act="map-focus" data-id="${p.id}"><span>📍</span><span><b>${esc(p.title || p.place || '제목 없음')}</b><small>${esc(p.place || '')}</small></span></button>`)
+      .join('')}</div>` : ''}
+    ${loose.length ? `<div class="ms-loose">${loose.map((p) => postCard(p)).join('')}</div>` : ''}
+    ${!posts.length ? emptyHint() : ''}`;
+  setTimeout(() => S.map && S.map.invalidateSize(), 0);
+}
+
+// ------------------------------------------------------------------
+// 첨부 보여 주기
+// ------------------------------------------------------------------
+
+function isVideoFile(att) {
+  return /^video\//.test(att.mime || '') || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(att.url || '');
+}
+
+function creditHtml(att) {
+  return att.credit ? `<div class="att-credit">${esc(att.credit)}</div>` : '';
+}
+
+function pollHtml(p, big) {
+  const a = p.attachment;
+  const counts = p.poll_counts || {};
+  const total = Object.values(counts).reduce((x, y) => x + Number(y || 0), 0);
+  const mine = S.myVotes[p.id];
+  const voted = mine != null;
+  return `<div class="post-att poll ${big ? 'big' : ''}">
+    ${a.question ? `<div class="poll-q">📊 ${esc(a.question)}</div>` : ''}
+    ${a.options
+      .map((o, i) => {
+        const n = Number(counts[i] || 0);
+        const pct = total ? Math.round((n / total) * 100) : 0;
+        return `<button class="poll-opt ${mine === i ? 'on' : ''}" data-act="vote" data-choice="${mine === i ? -1 : i}" ${isPublic(p) ? '' : 'disabled'}>
+          <span class="bar" style="width:${voted || isAdmin() ? pct : 0}%"></span>
+          <span class="lab">${mine === i ? '✔ ' : ''}${esc(o)}</span>${voted || isAdmin() ? `<span class="pct">${n}표 · ${pct}%</span>` : ''}</button>`;
+      })
+      .join('')}
+    <div class="poll-total">${total}명 참여${voted ? ' · 다시 누르면 취소돼요' : ''}</div></div>`;
+}
+
+function attachmentHtml(att, big = false, p = null) {
   if (!att) return '';
+  if (att.type === 'poll') return p ? pollHtml(p, big) : '';
   const url = safeUrl(att.url);
-  if (!url) return '';
+  if (!url && !/^blob:/.test(att.url || '')) return '';
+  if (att.type === 'album') {
+    const items = (att.items || []).filter((i) => safeUrl(i.url));
+    if (big) {
+      return `<div class="post-att album-big">${items
+        .map((it, i) => `<img src="${esc(safeUrl(it.thumb) || it.url)}" alt="앨범 사진 ${i + 1}" loading="lazy" data-act="zoom" data-src="${esc(it.url)}" data-album="${i}" />`)
+        .join('')}</div>`;
+    }
+    const show = items.slice(0, 4);
+    return `<div class="post-att album n${show.length}">${show
+      .map((it, i) => `<img src="${esc(safeUrl(it.thumb) || it.url)}" alt="" loading="lazy" draggable="false" data-act="zoom" data-src="${esc(it.url)}" data-album="${i}" />`)
+      .join('')}${items.length > 4 ? `<span class="more">+${items.length - 4}</span>` : ''}</div>`;
+  }
   if (att.type === 'image') {
     const src = big ? url : safeUrl(att.thumb) || url;
-    return `<div class="post-att"><img src="${esc(src)}" alt="${esc(att.name || '첨부 사진')}" loading="lazy" draggable="false" data-act="zoom" data-src="${esc(url)}" /></div>`;
+    return `<div class="post-att"><img src="${esc(src)}" alt="${esc(att.name || '첨부 사진')}" loading="lazy" draggable="false" data-act="zoom" data-src="${esc(url)}" />${creditHtml(att)}</div>`;
+  }
+  if (att.type === 'audio') {
+    return `<div class="post-att audio"><span class="au-ico">🎙️</span><audio controls preload="none" src="${esc(url)}"></audio></div>`;
   }
   const yt = youtubeId(url);
   if (yt) {
@@ -734,6 +1114,17 @@ function attachmentHtml(att, big = false) {
       return `<div class="post-att post-video"><iframe src="https://www.youtube-nocookie.com/embed/${yt}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen title="동영상"></iframe></div>`;
     }
     return `<div class="post-att post-video" data-act="open-post"><img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="동영상 미리보기" loading="lazy" draggable="false" /><span class="play">▶</span></div>`;
+  }
+  if (att.type === 'video' && isVideoFile(att)) {
+    return `<div class="post-att video-file"><video controls playsinline preload="metadata" src="${esc(url)}#t=0.1"></video></div>`;
+  }
+  if (att.type === 'file') {
+    const isPdf = att.mime === 'application/pdf' || /\.pdf(\?|$)/i.test(att.name || url);
+    const office = /\.(docx?|xlsx?|pptx?)$/i.test(att.name || '');
+    const preview = big && isPdf ? `<iframe class="pdf-view" src="${esc(url)}" title="${esc(att.name || '문서')}"></iframe>` : '';
+    return `<div class="post-att file-att">${preview}<a class="file-card" href="${esc(url)}" target="_blank" rel="noopener noreferrer" download="${esc(att.name || '')}">
+      <span class="fc-ico">${fileIcon(att.name, att.mime)}</span><span class="fc-text"><b>${esc(att.name || '파일')}</b><small>${esc(fileSize(att.size))} · 열기</small></span></a>
+      ${big && office ? `<a class="btn small" style="margin-top:6px" target="_blank" rel="noopener noreferrer" href="https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(url)}">👀 온라인으로 미리 보기</a>` : ''}</div>`;
   }
   return `<a class="post-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">
     <span class="pl-ico">🔗</span><span class="pl-text"><div class="pl-host">${esc(att.name || hostOf(url))}</div><div class="pl-url">${esc(url)}</div></span></a>`;
@@ -743,7 +1134,7 @@ function reactionsHtml(p) {
   const st = settings();
   const r = p.reactions || {};
   const mine = S.myRx[p.id] || 0;
-  if (!p.approved || st.reactions === 'none') return '';
+  if (!isPublic(p) || st.reactions === 'none') return '';
   if (st.reactions === 'like') {
     return `<button class="rx-btn ${mine ? 'on' : ''}" data-act="react" data-v="${mine ? 0 : 1}" aria-label="좋아요">${mine ? '❤️' : '🤍'} ${r.count || 0}</button>`;
   }
@@ -758,42 +1149,115 @@ function reactionsHtml(p) {
       .map((n) => `<button data-act="react" data-v="${mine === n ? 0 : n}" class="${n <= shown ? 'on' : ''}" aria-label="별 ${n}개">★</button>`)
       .join('')}<span class="avg">${r.count ? avg.toFixed(1) + ` (${r.count})` : ''}</span></span>`;
   }
+  if (st.reactions === 'grade') {
+    const g = r.count ? r.sum : null;
+    if (isAdmin()) return `<button class="rx-btn grade ${g != null ? 'on' : ''}" data-act="grade">💯 ${g != null ? g + '점' : '점수 주기'}</button>`;
+    return g != null ? `<span class="rx-btn grade on">💯 ${g}점</span>` : '';
+  }
   return '';
 }
 
 function postCard(p, style = '') {
   const st = settings();
   const n = commentsOf(p.id).length;
-  const movable = (S.board.layout === 'canvas' || S.board.layout === 'columns') && canEdit(p);
+  const lay = S.board.layout;
+  const movable = (lay === 'canvas' || lay === 'columns' || lay === 'rows') && canEdit(p) && canWrite();
   const classes = ['post', 'c-' + (p.color || 'white')];
   if (!p.approved) classes.push('pending');
+  if (isScheduled(p)) classes.push('scheduled');
+  if (p.pinned) classes.push('pinned');
   if (S.fresh.has(p.id)) classes.push('fresh');
   if (movable) classes.push('movable');
+  if (S.connectFrom === p.id) classes.push('connecting');
   return `<article class="${classes.join(' ')}" data-id="${p.id}" ${style ? `style="${style}"` : ''} ${
-    movable && S.board.layout === 'columns' ? 'draggable="true"' : ''
+    movable && (lay === 'columns' || lay === 'rows') ? 'draggable="true"' : ''
   }>
     ${!p.approved ? `<div class="pending-bar"><span>⏳ ${isAdmin() ? '승인 대기 중' : '선생님 확인 뒤 보여요'}</span>${
       isAdmin() ? `<button class="btn small primary" data-act="approve">승인</button>` : ''
     }</div>` : ''}
-    ${attachmentHtml(p.attachment)}
+    ${p.approved && isScheduled(p) ? `<div class="pending-bar sched"><span>🕒 ${esc(fullDate(p.publish_at))}에 공개돼요</span></div>` : ''}
+    ${attachmentHtml(p.attachment, false, p)}
     <div class="post-inner" data-act="open-post">
       <div class="post-meta">
-        ${st.showAuthor && p.author_name ? `<span class="author">${esc(p.author_name)}</span>` : ''}
-        <span class="time" title="${esc(fullDate(p.created_at))}">${timeAgo(p.created_at)}</span>
+        ${p.pinned ? '<span class="pin" title="고정된 글">📌</span>' : ''}
+        ${st.showAuthor && p.author_name ? `${avatarHtml(p.author_name, p.author_avatar, 'ava xs')}<span class="author">${esc(p.author_name)}</span>` : ''}
+        ${st.showTime ? `<span class="time" title="${esc(fullDate(p.created_at))}">${timeAgo(p.created_at)}</span>` : ''}
         <span class="spacer"></span>
         ${canEdit(p) ? `<button class="icon-btn" data-act="post-menu" aria-label="글 메뉴">⋯</button>` : ''}
       </div>
       ${p.title ? `<h3 class="post-title">${esc(p.title)}</h3>` : ''}
-      ${p.body ? `<div class="post-body clamp">${linkify(p.body)}</div>` : ''}
+      ${p.body ? `<div class="post-body clamp">${fmt(p.body)}</div>` : ''}
+      ${p.place ? `<div class="post-place">📍 ${esc(p.place)}</div>` : ''}
     </div>
     ${
-      p.approved && (st.reactions !== 'none' || st.comments)
+      isPublic(p) && (st.reactions !== 'none' || st.comments)
         ? `<footer class="post-foot">${reactionsHtml(p)}${
             st.comments ? `<button class="rx-btn comment-btn" data-act="open-post" aria-label="댓글">💬 ${n || ''}</button>` : ''
           }</footer>`
         : ''
     }
   </article>`;
+}
+
+// 캔버스: 자리를 안 정한 글은 높이를 재서 겹치지 않게 차곡차곡 놓아요.
+function autoPlaceCanvas() {
+  const area = $('.layout-canvas');
+  const auto = [...area.querySelectorAll('.post[data-auto]')];
+  if (!auto.length) return;
+  const cols = Math.max(1, Math.min(6, Math.floor((area.parentElement.clientWidth - 40) / 300) || 1));
+  const heights = new Array(cols).fill(40);
+  // 자리를 정한 글이 있는 곳은 피해요: 정한 글 아래부터 시작
+  area.querySelectorAll('.post:not([data-auto])').forEach((el) => {
+    const c = Math.floor((el.offsetLeft - 40) / 300);
+    if (c >= 0 && c < cols) heights[c] = Math.max(heights[c], el.offsetTop + el.offsetHeight + 20);
+  });
+  auto.forEach((el) => {
+    const c = heights.indexOf(Math.min(...heights));
+    el.style.left = 40 + c * 300 + 'px';
+    el.style.top = heights[c] + 'px';
+    heights[c] += el.offsetHeight + 20;
+  });
+}
+
+// 캔버스: 이어진 글 사이에 선을 그려요.
+function drawConnectors() {
+  const area = $('.layout-canvas');
+  if (!area) return;
+  let svg = area.querySelector('svg.connectors');
+  if (!svg) {
+    svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.classList.add('connectors');
+    area.prepend(svg);
+  }
+  const box = (id) => {
+    const el = area.querySelector(`.post[data-id="${id}"]`);
+    return el ? { x: el.offsetLeft + el.offsetWidth / 2, y: el.offsetTop + Math.min(el.offsetHeight, 160) / 2, el } : null;
+  };
+  let w = 0;
+  let h = 0;
+  area.querySelectorAll('.post').forEach((el) => {
+    w = Math.max(w, el.offsetLeft + el.offsetWidth + 40);
+    h = Math.max(h, el.offsetTop + el.offsetHeight + 40);
+  });
+  svg.setAttribute('width', w);
+  svg.setAttribute('height', h);
+  svg.innerHTML = `<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5b6475"/></marker></defs>` +
+    [...S.posts.values()]
+      .filter((p) => p.connect_to)
+      .map((p) => {
+        const a = box(p.id);
+        const b = box(p.connect_to);
+        if (!a || !b) return '';
+        // 카드 가장자리에서 끝나게
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy) || 1;
+        const cut = Math.min(len / 2 - 4, 120);
+        const bx = b.x - (dx / len) * cut;
+        const by = b.y - (dy / len) * cut;
+        return `<line x1="${a.x}" y1="${a.y}" x2="${bx}" y2="${by}" stroke="#5b6475" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#arrow)" />`;
+      })
+      .join('');
 }
 
 // ------------------------------------------------------------------
@@ -805,14 +1269,14 @@ function bindCanvas() {
   if (!area) return;
   area.onpointerdown = (e) => {
     const card = e.target.closest('.post.movable');
-    if (!card || e.button !== 0 || e.target.closest('button, a, iframe, input, textarea')) return;
+    if (!card || e.button !== 0 || e.target.closest('button, a, iframe, input, textarea, audio, video, .poll')) return;
     const p = S.posts.get(card.dataset.id);
     const startX = e.clientX;
     const startY = e.clientY;
     const ox = card.offsetLeft;
     const oy = card.offsetTop;
     let moved = false;
-    card.setPointerCapture(e.pointerId);
+    // 움직이기 시작했을 때만 포인터를 붙잡아요. 그래야 그냥 누르면 글이 열려요.
     const move = (ev) => {
       const dx = ev.clientX - startX;
       const dy = ev.clientY - startY;
@@ -821,14 +1285,18 @@ function bindCanvas() {
         moved = true;
         S.dragging = true;
         card.classList.add('dragging');
+        try {
+          card.setPointerCapture(ev.pointerId);
+        } catch {}
       }
       card.style.left = Math.max(0, ox + dx) + 'px';
       card.style.top = Math.max(0, oy + dy) + 'px';
+      drawConnectors();
     };
     const up = async () => {
-      card.removeEventListener('pointermove', move);
-      card.removeEventListener('pointerup', up);
-      card.removeEventListener('pointercancel', up);
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', up);
+      document.removeEventListener('pointercancel', up);
       if (!moved) return;
       card.classList.remove('dragging');
       card.dataset.justDragged = '1';
@@ -846,9 +1314,9 @@ function bindCanvas() {
         scheduleRender();
       }
     };
-    card.addEventListener('pointermove', move);
-    card.addEventListener('pointerup', up);
-    card.addEventListener('pointercancel', up);
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', up);
+    document.addEventListener('pointercancel', up);
   };
 }
 
@@ -857,12 +1325,13 @@ function bindCanvas() {
 // ------------------------------------------------------------------
 
 function bindColumnsDnD() {
-  const root = $('.layout-columns');
+  const root = $('.layout-columns') || $('.layout-rows');
   if (!root) return;
   let dragId = null;
   const marker = document.createElement('div');
   marker.className = 'drop-marker';
 
+  const horizontal = root.classList.contains('layout-rows');
   root.ondragstart = (e) => {
     const card = e.target.closest('.post[draggable]');
     if (!card) return;
@@ -881,9 +1350,12 @@ function bindColumnsDnD() {
     dragId = null;
     scheduleRender();
   };
-  const afterEl = (body, y) => {
+  const afterEl = (body, y, x) => {
     const cards = [...body.querySelectorAll('.post:not([style*="opacity"])')];
-    return cards.find((c) => y < c.getBoundingClientRect().top + c.offsetHeight / 2) || null;
+    return cards.find((c) => {
+      const r = c.getBoundingClientRect();
+      return horizontal ? x < r.left + r.width / 2 : y < r.top + r.height / 2;
+    }) || null;
   };
   root.ondragover = (e) => {
     const body = e.target.closest('.column-body');
@@ -891,7 +1363,7 @@ function bindColumnsDnD() {
     e.preventDefault();
     root.querySelectorAll('.drop-on').forEach((x) => x !== body && x.classList.remove('drop-on'));
     body.classList.add('drop-on');
-    const after = afterEl(body, e.clientY);
+    const after = afterEl(body, e.clientY, e.clientX);
     if (after) body.insertBefore(marker, after);
     else body.appendChild(marker);
   };
@@ -1000,50 +1472,121 @@ function menu(anchor, items) {
 // 글쓰기 / 고치기
 // ------------------------------------------------------------------
 
+const MAX_FILE = 25 * 1024 * 1024;
+
+// 파일 하나를 올리고 첨부 정보를 돌려줘요.
+async function uploadAttachment(f, name) {
+  const fname = (name || f.name || 'file').slice(0, 200);
+  if (f.size > MAX_FILE) throw new Error('파일이 너무 커요. 25MB까지 올릴 수 있어요.');
+  const type = (f.type || '').split(';')[0];
+  if (type.startsWith('image/') && type !== 'image/svg+xml') {
+    const big = await shrinkImage(f, 1600, 0.82);
+    const small = big.ext === 'gif' ? null : await shrinkImage(f, 480, 0.72);
+    const [url, thumb] = await Promise.all([
+      api.uploadImage(S.board.id, big.blob, big.ext),
+      small ? api.uploadImage(S.board.id, small.blob, small.ext) : null,
+    ]);
+    return { type: 'image', url, thumb: thumb || null, name: fname };
+  }
+  let ext = (fname.includes('.') ? fname.split('.').pop() : '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6);
+  if (!ext) ext = { 'audio/webm': 'webm', 'video/webm': 'webm', 'audio/mp4': 'm4a', 'video/mp4': 'mp4', 'audio/ogg': 'ogg' }[type] || 'bin';
+  if (['html', 'htm', 'svg', 'js', 'xhtml'].includes(ext)) throw new Error('이 종류의 파일은 올릴 수 없어요.');
+  const url = await api.uploadImage(S.board.id, f, ext, type || 'application/octet-stream');
+  const kind = type.startsWith('audio/') ? 'audio' : type.startsWith('video/') ? 'video' : 'file';
+  return { type: kind, url, name: fname, mime: type || null, size: f.size };
+}
+
 function composer({ post = null, sectionId = null, at = null } = {}) {
+  if (!post && needLogin()) return loginNeededModal();
+  if (!post && !canWrite()) return toast('지금은 글을 쓸 수 없어요.', true);
   const st = settings();
   const editing = !!post;
   let color = post?.color || 'white';
   let att = post?.attachment || null;
-  let uploading = false;
+  let loc = post && post.lat != null ? { lat: post.lat, lng: post.lng, place: post.place || '' } : at ? { ...at, place: '' } : null;
+  let busy = '';
   const secs = sortedSections();
-  const showSections = secs.length && (S.board.layout === 'columns' || st.useSections);
-  const chosenSection = post?.section_id || sectionId || (S.board.layout === 'columns' ? secs[0]?.id : '') || '';
+  const lay = S.board.layout;
+  const sectioned = lay === 'columns' || lay === 'rows';
+  const showSections = secs.length && (sectioned || st.useSections);
+  const chosenSection = post?.section_id || sectionId || (sectioned ? secs[0]?.id : '') || '';
+  const toLocal = (iso) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    const p2 = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  };
+  const tools = [
+    ['upload', '📁', '파일 올리기'],
+    ['album', '🖼️', '사진 여러 장'],
+    ['camera', '📷', '카메라'],
+    ['draw', '✏️', '그리기'],
+    ['audio', '🎙️', '녹음'],
+    ['video', '🎥', '동영상 녹화'],
+    ['screen', '🖥️', '화면 녹화'],
+    ['link', '🔗', '링크'],
+    ['images', '🔍', '이미지 검색'],
+    ['gif', '🎞️', 'GIF 검색'],
+    ['youtube', '▶️', '유튜브'],
+    ['poll', '📊', '투표'],
+    ['place', '📍', '위치'],
+  ];
 
   const m = modal({
     title: editing ? '글 고치기' : '새 글',
+    wide: true,
     body: `
-      ${st.showAuthor && !editing ? `<div class="field"><label for="cp-name">이름</label>
-        <input type="text" id="cp-name" maxlength="40" placeholder="이름이나 별명 (선택)" value="${esc(S.name)}" /></div>` : ''}
-      <div class="field"><label for="cp-title">제목</label>
-        <input type="text" id="cp-title" maxlength="200" placeholder="제목" value="${esc(post?.title || '')}" /></div>
-      <div class="field"><label for="cp-body">내용</label>
-        <textarea id="cp-body" maxlength="5000" placeholder="내용을 써 주세요">${esc(post?.body || '')}</textarea></div>
-      <div class="field"><span class="label">첨부</span>
-        <div class="att-tabs">
-          <label class="btn small">📷 사진<input type="file" accept="image/*" id="cp-file" class="sr" /></label>
-          <button type="button" class="btn small" id="cp-link-btn">🔗 링크 · 유튜브</button>
+      ${st.showAuthor && !editing ? (S.user
+        ? `<div class="field as-user">${avatarHtml(userName(), userAvatar(), 'ava sm')}<span><b>${esc(userName())}</b> 이름으로 올라가요</span></div>`
+        : `<div class="field"><label for="cp-name">이름</label>
+        <input type="text" id="cp-name" maxlength="40" placeholder="이름이나 별명 (선택)" value="${esc(S.name)}" /></div>`) : ''}
+      <div class="field"><input type="text" id="cp-title" class="title-input" maxlength="200" placeholder="제목" value="${esc(post?.title || '')}" /></div>
+      <div class="field">
+        <div class="fmt-bar" id="cp-fmt">
+          <button type="button" data-wrap="**" title="굵게"><b>B</b></button>
+          <button type="button" data-wrap="*" title="기울임"><i>I</i></button>
+          <button type="button" data-wrap="~~" title="취소선"><s>S</s></button>
+          <button type="button" data-list="1" title="목록">• 목록</button>
         </div>
+        <textarea id="cp-body" maxlength="5000" placeholder="내용을 써 주세요">${esc(post?.body || '')}</textarea></div>
+      <div class="att-preview" id="cp-att"></div>
+      <div class="loc-preview" id="cp-loc"></div>
+      <div class="field"><span class="label">첨부하기</span>
+        <div class="att-grid" id="cp-tools">${tools
+          .map(([k, i, t]) => `<button type="button" data-tool="${k}"><span>${i}</span>${t}</button>`)
+          .join('')}</div>
+        <input type="file" id="cp-file" class="sr" />
+        <input type="file" id="cp-files" class="sr" accept="image/*" multiple />
+        <input type="file" id="cp-cam" class="sr" accept="image/*" capture="environment" />
         <div id="cp-link-row" class="copy-row hidden" style="margin-top:8px">
-          <input type="url" id="cp-link" placeholder="https://" /><button type="button" class="btn small" id="cp-link-ok">넣기</button></div>
-        <div class="att-preview" id="cp-att"></div>
+          <input type="url" id="cp-link" placeholder="https:// 링크나 유튜브 주소" /><button type="button" class="btn small" id="cp-link-ok">넣기</button></div>
       </div>
       ${showSections ? `<div class="field"><label for="cp-section">섹션</label><select id="cp-section">
-        ${S.board.layout === 'columns' ? '' : '<option value="">선택 안 함</option>'}
+        ${sectioned ? '' : '<option value="">선택 안 함</option>'}
         ${secs.map((s) => `<option value="${s.id}" ${s.id === chosenSection ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}
         </select></div>` : ''}
       <div class="field"><span class="label">카드 색</span>
         <div class="color-pick" id="cp-colors">${Object.entries(COLORS)
           .map(([k, v]) => `<button type="button" data-c="${k}" class="${k === color ? 'on' : ''}" style="background:${v}" aria-label="${k}"></button>`)
           .join('')}</div></div>
+      ${isAdmin() ? `<details class="field admin-opts" ${post?.pinned || post?.publish_at ? 'open' : ''}><summary>선생님 옵션</summary>
+        <label class="switch-row"><span class="sw-text"><b>📌 맨 위에 고정</b><span>이 글을 항상 맨 앞에 보여요</span></span>
+          <span class="toggle"><input type="checkbox" id="cp-pin" ${post?.pinned ? 'checked' : ''}/><span></span></span></label>
+        <div class="field"><label for="cp-when">🕒 예약 게시 (비우면 바로 공개)</label>
+          <input type="datetime-local" id="cp-when" value="${esc(toLocal(post?.publish_at))}" /></div></details>` : ''}
       ${st.approval && !isAdmin() && !editing ? `<p class="muted">✋ 이 보드는 선생님이 확인한 뒤에 글이 보여요.</p>` : ''}`,
     foot: `<button class="btn" data-close>취소</button><button class="btn primary" id="cp-go">${editing ? '저장' : '올리기'}</button>`,
   });
+  m.querySelector('.modal').classList.add('composer');
 
+  const setAtt = (a) => {
+    att = a;
+    drawAtt();
+  };
   const drawAtt = () => {
     const box = $('#cp-att', m);
-    if (uploading) {
-      box.innerHTML = `<div class="upload-progress">⏳ 사진을 올리는 중…</div>`;
+    if (busy) {
+      box.innerHTML = `<div class="upload-progress">⏳ ${esc(busy)}</div>`;
       return;
     }
     if (!att) {
@@ -1052,98 +1595,620 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
     }
     const x = `<button type="button" class="att-x" id="cp-att-x">✕ 빼기</button>`;
     if (att.type === 'image') box.innerHTML = `<img src="${esc(safeUrl(att.thumb) || safeUrl(att.url))}" alt="" />${x}`;
-    else box.innerHTML = `<div style="position:relative;padding-top:30px">${x}${attachmentHtml(att)}</div>`;
-    $('#cp-att-x', m).onclick = () => {
-      att = null;
-      drawAtt();
-    };
+    else if (att.type === 'poll') {
+      box.innerHTML = `<div class="poll-edit">${x}<b>📊 ${esc(att.question || '투표')}</b><ol>${att.options.map((o) => `<li>${esc(o)}</li>`).join('')}</ol>
+        <button type="button" class="btn small" id="cp-poll-edit">투표 고치기</button></div>`;
+      $('#cp-poll-edit', m).onclick = () => pollBuilder(att, setAtt);
+    } else box.innerHTML = `<div style="position:relative;padding-top:30px">${x}${attachmentHtml(att, false, { id: '', attachment: att, poll_counts: {} })}</div>`;
+    $('#cp-att-x', m).onclick = () => setAtt(null);
+  };
+  const drawLoc = () => {
+    const box = $('#cp-loc', m);
+    box.innerHTML = loc
+      ? `<div class="loc-chip">📍 ${esc(loc.place || `${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}`)}
+          <button type="button" class="btn ghost small" id="cp-loc-edit">바꾸기</button><button type="button" class="btn ghost small" id="cp-loc-x">빼기</button></div>`
+      : '';
+    if (loc) {
+      $('#cp-loc-edit', m).onclick = () => placePicker(loc, (v) => ((loc = v), drawLoc()));
+      $('#cp-loc-x', m).onclick = () => ((loc = null), drawLoc());
+    }
   };
   drawAtt();
+  drawLoc();
 
+  const run = async (label, fn) => {
+    busy = label;
+    drawAtt();
+    try {
+      const a = await fn();
+      if (a) att = a;
+    } catch (err) {
+      toast(errMsg(err), true);
+    }
+    busy = '';
+    drawAtt();
+  };
+  const uploadFile = (f, name) => run(f.type.startsWith('image/') ? '사진을 올리는 중…' : '파일을 올리는 중…', () => uploadAttachment(f, name));
+  m._upload = uploadFile;
+
+  $('#cp-fmt', m).onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const ta = $('#cp-body', m);
+    const [a, z] = [ta.selectionStart, ta.selectionEnd];
+    const v = ta.value;
+    if (b.dataset.list) {
+      const ls0 = v.lastIndexOf('\n', a - 1) + 1;
+      const block = v.slice(ls0, z).split('\n').map((l) => (l.startsWith('- ') ? l : '- ' + l)).join('\n');
+      ta.value = v.slice(0, ls0) + block + v.slice(z);
+    } else {
+      const w = b.dataset.wrap;
+      const sel = v.slice(a, z) || '글자';
+      ta.value = v.slice(0, a) + w + sel + w + v.slice(z);
+      ta.setSelectionRange(a + w.length, a + w.length + sel.length);
+    }
+    ta.focus();
+  };
   $('#cp-colors', m).onclick = (e) => {
     const b = e.target.closest('[data-c]');
     if (!b) return;
     color = b.dataset.c;
     m.querySelectorAll('#cp-colors button').forEach((x) => x.classList.toggle('on', x === b));
   };
-  $('#cp-link-btn', m).onclick = () => {
-    $('#cp-link-row', m).classList.toggle('hidden');
-    $('#cp-link', m).focus();
-  };
   const addLink = () => {
     let u = $('#cp-link', m).value.trim();
     if (!u) return;
     if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
     const isImg = /\.(png|jpe?g|gif|webp)(\?.*)?$/i.test(u);
-    att = { type: isImg ? 'image' : youtubeId(u) ? 'video' : 'link', url: u, name: '' };
+    setAtt({ type: isImg ? 'image' : youtubeId(u) ? 'video' : 'link', url: u, name: '' });
     $('#cp-link-row', m).classList.add('hidden');
-    drawAtt();
+    $('#cp-link', m).value = '';
   };
   $('#cp-link-ok', m).onclick = addLink;
   $('#cp-link', m).onkeydown = (e) => e.key === 'Enter' && (e.preventDefault(), addLink());
-  $('#cp-file', m).onchange = async (e) => {
+  $('#cp-file', m).onchange = (e) => {
     const f = e.target.files[0];
     e.target.value = '';
-    if (!f) return;
-    if (!f.type.startsWith('image/')) return toast('사진 파일만 올릴 수 있어요.', true);
-    uploading = true;
-    drawAtt();
-    try {
-      const big = await shrinkImage(f, 1600, 0.82);
-      const small = await shrinkImage(f, 480, 0.72);
-      const [url, thumb] = await Promise.all([
-        api.uploadImage(S.board.id, big.blob, big.ext),
-        big.ext === 'gif' ? null : api.uploadImage(S.board.id, small.blob, small.ext),
-      ]);
-      att = { type: 'image', url, thumb: thumb || null, name: f.name.slice(0, 200) };
-    } catch (err) {
-      toast(errMsg(err), true);
-    }
-    uploading = false;
-    drawAtt();
+    if (f) uploadFile(f);
   };
+  $('#cp-cam', m).onchange = (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (f) uploadFile(f);
+  };
+  $('#cp-files', m).onchange = (e) => {
+    const files = [...e.target.files].filter((f) => f.type.startsWith('image/')).slice(0, 10);
+    e.target.value = '';
+    if (!files.length) return;
+    if (files.length === 1) return uploadFile(files[0]);
+    run(`사진 ${files.length}장을 올리는 중…`, async () => {
+      const items = [];
+      for (const f of files) {
+        busy = `사진 올리는 중… (${items.length + 1}/${files.length})`;
+        drawAtt();
+        const a = await uploadAttachment(f);
+        items.push({ url: a.url, thumb: a.thumb });
+      }
+      return { type: 'album', url: items[0].url, items, name: `사진 ${items.length}장` };
+    });
+  };
+  $('#cp-tools', m).onclick = (e) => {
+    const b = e.target.closest('[data-tool]');
+    if (!b) return;
+    const t = b.dataset.tool;
+    if (t === 'upload') $('#cp-file', m).click();
+    else if (t === 'album') $('#cp-files', m).click();
+    else if (t === 'camera') {
+      if (navigator.mediaDevices?.getUserMedia && !/Android|iPhone|iPad/i.test(navigator.userAgent)) recorder('photo', uploadFile);
+      else $('#cp-cam', m).click();
+    } else if (t === 'draw') drawPad(uploadFile);
+    else if (t === 'audio' || t === 'video' || t === 'screen') recorder(t, uploadFile);
+    else if (t === 'link') {
+      $('#cp-link-row', m).classList.toggle('hidden');
+      $('#cp-link', m).focus();
+    } else if (t === 'images' || t === 'gif' || t === 'youtube') searchModal(t, setAtt);
+    else if (t === 'poll') pollBuilder(att?.type === 'poll' ? att : null, setAtt);
+    else if (t === 'place') placePicker(loc, (v) => ((loc = v), drawLoc()));
+  };
+  // 붙여 넣기로 사진 올리기
+  m.addEventListener('paste', (e) => {
+    const f = [...(e.clipboardData?.files || [])][0];
+    if (f) {
+      e.preventDefault();
+      uploadFile(f);
+    }
+  });
+  // 끌어다 놓기로 올리기
+  m.addEventListener('dragover', (e) => e.preventDefault());
+  m.addEventListener('drop', (e) => {
+    const f = e.dataTransfer?.files?.[0];
+    if (f) {
+      e.preventDefault();
+      uploadFile(f);
+    }
+  });
 
   setTimeout(() => ($('#cp-title', m) || $('#cp-body', m)).focus(), 30);
 
   $('#cp-go', m).onclick = async (e) => {
-    if (uploading) return toast('사진을 다 올릴 때까지 기다려 주세요.');
+    if (busy) return toast('다 올릴 때까지 기다려 주세요.');
     const title = $('#cp-title', m).value.trim();
     const body = $('#cp-body', m).value.trim();
     if (!title && !body && !att) return toast('내용을 써 주세요.', true);
     const sectionSel = $('#cp-section', m);
     const section_id = sectionSel ? sectionSel.value || null : post?.section_id || null;
+    const extra = {};
+    if (isAdmin()) {
+      extra.pinned = !!$('#cp-pin', m)?.checked;
+      const w = $('#cp-when', m)?.value;
+      extra.publish_at = w ? new Date(w).toISOString() : null;
+    }
+    const where = loc ? { lat: loc.lat, lng: loc.lng, place: loc.place || '' } : { lat: null, lng: null, place: '' };
     e.target.disabled = true;
     try {
       if (editing) {
-        const row = await api.updatePost(post.id, S.token, { title, body, attachment: att, color, section_id }, S.adminKey);
+        const row = await api.updatePost(post.id, S.token, { title, body, attachment: att, color, section_id, ...where, ...extra }, S.adminKey);
         localChange({ type: 'post', op: 'UPSERT', row });
+        if (!row.approved && post.approved) toast('고운 말로 다시 써 주세요. 선생님이 확인한 뒤 다시 보여요.', true);
       } else {
         const nameEl = $('#cp-name', m);
         if (nameEl) {
           S.name = nameEl.value.trim();
           ls.set('cb-name', S.name);
         }
-        const payload = { title, body, attachment: att, color, section_id, author_name: S.name };
-        if (S.board.layout === 'canvas') {
+        const payload = { title, body, attachment: att, color, section_id, author_name: S.name, ...where, ...extra };
+        if (lay === 'canvas') {
           const wrap = $('.layout-canvas-wrap');
-          const pos = at || {
+          const pos = at && at.x != null ? at : {
             x: Math.round((wrap?.scrollLeft || 0) + Math.random() * Math.max(40, (wrap?.clientWidth || 600) - 320)),
             y: Math.round((wrap?.scrollTop || 0) + 30 + Math.random() * 120),
           };
-          Object.assign(payload, pos);
+          Object.assign(payload, { x: pos.x, y: pos.y });
         }
-        if (S.board.layout === 'columns' || S.board.layout === 'timeline') {
-          const sib = [...S.posts.values()].filter((p) => S.board.layout === 'timeline' || (p.section_id || null) === section_id);
+        if (sectioned || lay === 'timeline') {
+          const sib = [...S.posts.values()].filter((p) => lay === 'timeline' || (p.section_id || null) === section_id);
           payload.position = sib.length ? Math.max(...sib.map((p) => p.position)) + 1 : Date.now() / 1000;
         }
         const row = await api.createPost(S.slug, S.token, payload, S.adminKey);
         localChange({ type: 'post', op: 'UPSERT', row });
-        if (!row.approved) toast('올렸어요! 선생님이 확인하면 모두에게 보여요.');
+        if (!row.approved) toast(st.approval ? '올렸어요! 선생님이 확인하면 모두에게 보여요.' : '선생님이 확인한 뒤에 보여요. 고운 말을 써 주세요.');
+        else if (isScheduled(row)) toast(`예약했어요. ${fullDate(row.publish_at)}에 공개돼요.`);
       }
       m._close();
     } catch (err) {
       toast(errMsg(err), true);
       e.target.disabled = false;
+    }
+  };
+}
+
+function loginNeededModal() {
+  const m = modal({
+    title: '🔑 로그인이 필요해요',
+    body: `<p>이 보드는 구글 계정으로 로그인해야 글을 쓰고, 댓글을 달고, 반응할 수 있어요.</p>`,
+    foot: `<button class="btn" data-close>닫기</button><button class="btn primary google-btn" data-act="login"><span class="g">G</span> 구글로 로그인</button>`,
+  });
+  return m;
+}
+
+// ------------------------------------------------------------------
+// 녹음, 녹화, 카메라
+// ------------------------------------------------------------------
+
+function pickMime(kind) {
+  const list = kind === 'audio'
+    ? ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg']
+    : ['video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+  return list.find((t) => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+}
+
+function recorder(kind, done) {
+  const titles = { audio: '🎙️ 녹음', video: '🎥 동영상 녹화', screen: '🖥️ 화면 녹화', photo: '📷 사진 찍기' };
+  const limit = kind === 'audio' ? 300 : 120;
+  const m = modal({
+    title: titles[kind],
+    body: `<div class="rec">
+        ${kind === 'audio' ? '<div class="rec-wave" id="rc-wave">🎙️</div>' : '<video id="rc-live" autoplay muted playsinline></video>'}
+        <div class="rec-time" id="rc-time">${kind === 'photo' ? '' : `00:00 / ${Math.floor(limit / 60)}:${String(limit % 60).padStart(2, '0')}`}</div>
+        <div id="rc-result"></div>
+        <p class="muted" id="rc-msg">${kind === 'screen' ? '시작을 누르고 녹화할 화면을 골라 주세요.' : '권한을 묻는 창이 뜨면 허용을 눌러 주세요.'}</p>
+      </div>`,
+    foot: `<button class="btn" data-close>취소</button>
+      <button class="btn primary" id="rc-go">${kind === 'photo' ? '📸 찍기' : '⏺ 시작'}</button>
+      <button class="btn primary hidden" id="rc-use">넣기</button>`,
+    onClose: () => stopAll(),
+  });
+  let stream = null;
+  let rec = null;
+  let chunks = [];
+  let timer = null;
+  let blob = null;
+  let started = 0;
+  const live = $('#rc-live', m);
+  const stopAll = () => {
+    clearInterval(timer);
+    if (rec && rec.state !== 'inactive') rec.stop();
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null;
+  };
+  const fail = (e) => {
+    $('#rc-msg', m).textContent =
+      e?.name === 'NotAllowedError' ? '권한을 허용해야 쓸 수 있어요. 주소창 옆 자물쇠를 눌러 허용해 주세요.' :
+      e?.name === 'NotFoundError' ? '마이크나 카메라를 찾지 못했어요.' : '이 기기에서는 쓸 수 없어요. ' + (e?.message || '');
+  };
+  const open = async () => {
+    if (kind === 'screen') return;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(
+        kind === 'audio' ? { audio: true } : { audio: kind === 'video', video: { width: { ideal: 960 }, height: { ideal: 540 }, facingMode: 'user' } }
+      );
+      if (live) live.srcObject = stream;
+      $('#rc-msg', m).textContent = '';
+    } catch (e) {
+      fail(e);
+    }
+  };
+  if (!navigator.mediaDevices) fail();
+  else open();
+
+  const tick = () => {
+    const sec = Math.floor((Date.now() - started) / 1000);
+    $('#rc-time', m).textContent = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')} / ${Math.floor(limit / 60)}:${String(limit % 60).padStart(2, '0')}`;
+    if (sec >= limit) stop();
+  };
+  const stop = () => {
+    clearInterval(timer);
+    if (rec && rec.state !== 'inactive') rec.stop();
+  };
+  $('#rc-go', m).onclick = async (e) => {
+    const btn = e.target.closest('button');
+    if (kind === 'photo') {
+      if (!live?.videoWidth) return;
+      const c = document.createElement('canvas');
+      c.width = live.videoWidth;
+      c.height = live.videoHeight;
+      c.getContext('2d').drawImage(live, 0, 0);
+      blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.92));
+      $('#rc-result', m).innerHTML = `<img src="${URL.createObjectURL(blob)}" alt="찍은 사진" class="rec-shot" />`;
+      $('#rc-use', m).classList.remove('hidden');
+      btn.textContent = '📸 다시 찍기';
+      return;
+    }
+    if (rec && rec.state === 'recording') return stop();
+    try {
+      if (kind === 'screen') {
+        stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: true });
+        try {
+          const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+          mic.getAudioTracks().forEach((t) => stream.addTrack(t));
+        } catch {}
+        live.srcObject = stream;
+        stream.getVideoTracks()[0].onended = stop;
+      }
+      if (!stream) return fail();
+      const mime = pickMime(kind === 'audio' ? 'audio' : 'video');
+      rec = new MediaRecorder(stream, {
+        ...(mime ? { mimeType: mime } : {}),
+        ...(kind === 'audio' ? { audioBitsPerSecond: 64000 } : { videoBitsPerSecond: 900000, audioBitsPerSecond: 64000 }),
+      });
+      chunks = [];
+      rec.ondataavailable = (ev) => ev.data.size && chunks.push(ev.data);
+      rec.onstop = () => {
+        const type = (rec.mimeType || mime || (kind === 'audio' ? 'audio/webm' : 'video/webm')).split(';')[0];
+        blob = new Blob(chunks, { type });
+        const u = URL.createObjectURL(blob);
+        $('#rc-result', m).innerHTML = kind === 'audio' ? `<audio controls src="${u}"></audio>` : `<video controls playsinline src="${u}" class="rec-shot"></video>`;
+        $('#rc-msg', m).textContent = `${fileSize(blob.size)} · 마음에 들면 넣기를 눌러요.`;
+        $('#rc-use', m).classList.remove('hidden');
+        btn.textContent = '⏺ 다시 하기';
+        if (kind === 'screen') {
+          stream?.getTracks().forEach((t) => t.stop());
+          stream = null;
+        }
+        if (kind === 'screen') btn.onclick = $('#rc-go', m).onclick;
+      };
+      rec.start(1000);
+      started = Date.now();
+      timer = setInterval(tick, 300);
+      btn.textContent = '⏹ 멈추기';
+      $('#rc-use', m).classList.add('hidden');
+      $('#rc-result', m).innerHTML = '';
+      $('#rc-msg', m).textContent = '녹화하고 있어요…';
+      if (kind === 'audio') $('#rc-wave', m).classList.add('on');
+    } catch (err) {
+      fail(err);
+    }
+  };
+  $('#rc-use', m).onclick = () => {
+    if (!blob) return;
+    const ext = blob.type.includes('mp4') ? (kind === 'audio' ? 'm4a' : 'mp4') : blob.type.includes('ogg') ? 'ogg' : kind === 'photo' ? 'jpg' : 'webm';
+    const label = { audio: '녹음', video: '동영상', screen: '화면 녹화', photo: '사진' }[kind];
+    const d = new Date();
+    const file = new File([blob], `${label} ${d.getMonth() + 1}-${d.getDate()} ${d.getHours()}${String(d.getMinutes()).padStart(2, '0')}.${ext}`, { type: blob.type });
+    m._close();
+    done(file);
+  };
+}
+
+// ------------------------------------------------------------------
+// 그리기
+// ------------------------------------------------------------------
+
+function drawPad(done) {
+  const PENS = ['#1f2430', '#ef4b4b', '#f59f00', '#2fb344', '#3b5bfd', '#9b59f6', '#ff6eb4', '#8a5a2b', '#ffffff'];
+  const m = modal({
+    title: '✏️ 그리기',
+    wide: true,
+    body: `<div class="draw">
+      <div class="draw-tools">
+        <div class="pens">${PENS.map((c, i) => `<button type="button" data-pen="${c}" class="${i ? '' : 'on'}" style="background:${c}" aria-label="색 ${i + 1}"></button>`).join('')}</div>
+        <div class="seg" id="dw-size"><button type="button" data-size="3">가늘게</button><button type="button" data-size="7" class="on">보통</button><button type="button" data-size="16">굵게</button></div>
+        <button type="button" class="btn small" id="dw-eraser">🧽 지우개</button>
+        <button type="button" class="btn small" id="dw-undo">↩️ 되돌리기</button>
+        <button type="button" class="btn small" id="dw-clear">🗑️ 모두 지우기</button>
+      </div>
+      <canvas id="dw-canvas" width="1200" height="800"></canvas></div>`,
+    foot: `<button class="btn" data-close>취소</button><button class="btn primary" id="dw-done">넣기</button>`,
+  });
+  const cv = $('#dw-canvas', m);
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  let pen = PENS[0];
+  let size = 7;
+  let eraser = false;
+  const undo = [];
+  const snap = () => {
+    undo.push(ctx.getImageData(0, 0, cv.width, cv.height));
+    if (undo.length > 25) undo.shift();
+  };
+  const pt = (e) => {
+    const r = cv.getBoundingClientRect();
+    return [((e.clientX - r.left) / r.width) * cv.width, ((e.clientY - r.top) / r.height) * cv.height];
+  };
+  let drawing = false;
+  let last = null;
+  cv.onpointerdown = (e) => {
+    snap();
+    drawing = true;
+    cv.setPointerCapture(e.pointerId);
+    last = pt(e);
+    ctx.beginPath();
+    ctx.fillStyle = eraser ? '#fff' : pen;
+    ctx.arc(last[0], last[1], (eraser ? size * 3 : size) / 2, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  cv.onpointermove = (e) => {
+    if (!drawing) return;
+    const p2 = pt(e);
+    ctx.strokeStyle = eraser ? '#fff' : pen;
+    ctx.lineWidth = (eraser ? size * 3 : size) * (e.pressure && e.pointerType === 'pen' ? 0.5 + e.pressure : 1);
+    ctx.beginPath();
+    ctx.moveTo(last[0], last[1]);
+    ctx.lineTo(p2[0], p2[1]);
+    ctx.stroke();
+    last = p2;
+  };
+  cv.onpointerup = cv.onpointercancel = () => (drawing = false);
+  m.querySelector('.pens').onclick = (e) => {
+    const b = e.target.closest('[data-pen]');
+    if (!b) return;
+    pen = b.dataset.pen;
+    eraser = false;
+    $('#dw-eraser', m).classList.remove('primary');
+    m.querySelectorAll('[data-pen]').forEach((x) => x.classList.toggle('on', x === b));
+  };
+  $('#dw-size', m).onclick = (e) => {
+    const b = e.target.closest('[data-size]');
+    if (!b) return;
+    size = +b.dataset.size;
+    m.querySelectorAll('[data-size]').forEach((x) => x.classList.toggle('on', x === b));
+  };
+  $('#dw-eraser', m).onclick = (e) => {
+    eraser = !eraser;
+    e.target.classList.toggle('primary', eraser);
+  };
+  $('#dw-undo', m).onclick = () => undo.length && ctx.putImageData(undo.pop(), 0, 0);
+  $('#dw-clear', m).onclick = () => {
+    snap();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, cv.width, cv.height);
+  };
+  $('#dw-done', m).onclick = async () => {
+    const blob = await new Promise((r) => cv.toBlob(r, 'image/png'));
+    m._close();
+    done(new File([blob], '그림.png', { type: 'image/png' }));
+  };
+}
+
+// ------------------------------------------------------------------
+// 투표 만들기
+// ------------------------------------------------------------------
+
+function pollBuilder(cur, done) {
+  const opts = cur?.options?.length ? [...cur.options] : ['', ''];
+  const m = modal({
+    title: '📊 투표 만들기',
+    body: `<div class="field"><label for="pl-q">질문</label><input type="text" id="pl-q" maxlength="300" placeholder="예: 다음 체험학습 장소는?" value="${esc(cur?.question || '')}" /></div>
+      <div class="field"><span class="label">보기 (2~8개)</span><div id="pl-opts"></div>
+      <button type="button" class="btn small" id="pl-add">+ 보기 더하기</button></div>`,
+    foot: `<button class="btn" data-close>취소</button><button class="btn primary" id="pl-ok">넣기</button>`,
+  });
+  const draw = () => {
+    $('#pl-opts', m).innerHTML = opts
+      .map((o, i) => `<div class="copy-row" style="margin-bottom:6px"><input type="text" maxlength="100" data-i="${i}" placeholder="보기 ${i + 1}" value="${esc(o)}" />
+        ${opts.length > 2 ? `<button type="button" class="btn small" data-del="${i}">✕</button>` : ''}</div>`)
+      .join('');
+  };
+  draw();
+  $('#pl-opts', m).oninput = (e) => {
+    if (e.target.dataset.i != null) opts[+e.target.dataset.i] = e.target.value;
+  };
+  $('#pl-opts', m).onclick = (e) => {
+    const d = e.target.closest('[data-del]');
+    if (!d) return;
+    opts.splice(+d.dataset.del, 1);
+    draw();
+  };
+  $('#pl-add', m).onclick = () => {
+    if (opts.length >= 8) return toast('보기는 8개까지예요.');
+    opts.push('');
+    draw();
+    m.querySelector(`[data-i="${opts.length - 1}"]`).focus();
+  };
+  $('#pl-ok', m).onclick = () => {
+    const clean = opts.map((o) => o.trim()).filter(Boolean);
+    if (clean.length < 2) return toast('보기를 2개 이상 써 주세요.', true);
+    m._close();
+    done({ type: 'poll', question: $('#pl-q', m).value.trim(), options: clean });
+  };
+}
+
+// ------------------------------------------------------------------
+// 위치 고르기
+// ------------------------------------------------------------------
+
+function placePicker(cur, done) {
+  if (!window.L) return toast('지도를 불러오지 못했어요.', true);
+  let pick = cur ? { ...cur } : null;
+  const m = modal({
+    title: '📍 위치 고르기',
+    wide: true,
+    body: `<form class="copy-row" id="pp-form"><input type="search" id="pp-q" placeholder="장소 이름이나 주소 (예: 경복궁, 부산역)" /><button class="btn primary">찾기</button></form>
+      <div id="pp-results" class="pp-results"></div>
+      <div id="pp-map" class="pp-map"></div>
+      <div class="field" style="margin-top:8px"><label for="pp-name">장소 이름</label><input type="text" id="pp-name" maxlength="200" value="${esc(cur?.place || '')}" placeholder="지도를 누르거나 찾아서 고르세요" /></div>`,
+    foot: `<button class="btn" data-close>취소</button><button class="btn primary" id="pp-ok">고르기</button>`,
+  });
+  const map = window.L.map($('#pp-map', m)).setView(pick ? [pick.lat, pick.lng] : [36.4, 127.8], pick ? 15 : 7);
+  window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+  let mk = null;
+  const setPin = (lat, lng, name) => {
+    pick = { lat: +(+lat).toFixed(6), lng: +(+lng).toFixed(6), place: name ?? $('#pp-name', m).value };
+    if (name != null) $('#pp-name', m).value = name;
+    if (mk) mk.setLatLng([lat, lng]);
+    else mk = window.L.marker([lat, lng], { icon: pinIcon({ color: 'red', title: '' }) }).addTo(map);
+  };
+  if (pick) setPin(pick.lat, pick.lng, pick.place);
+  map.on('click', (e) => setPin(e.latlng.lat, e.latlng.lng, null));
+  setTimeout(() => map.invalidateSize(), 50);
+  $('#pp-form', m).onsubmit = async (e) => {
+    e.preventDefault();
+    const q = $('#pp-q', m).value.trim();
+    if (!q) return;
+    const box = $('#pp-results', m);
+    box.innerHTML = '<span class="muted">찾는 중…</span>';
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&accept-language=ko&q=${encodeURIComponent(q)}`);
+      const list = await r.json();
+      box.innerHTML = list.length
+        ? list.map((x, i) => `<button type="button" data-i="${i}">📍 ${esc(x.display_name.split(',').slice(0, 3).join(','))}</button>`).join('')
+        : '<span class="muted">찾지 못했어요. 지도를 직접 눌러 주세요.</span>';
+      box.onclick = (ev) => {
+        const b = ev.target.closest('[data-i]');
+        if (!b) return;
+        const x = list[+b.dataset.i];
+        setPin(x.lat, x.lon, x.name || x.display_name.split(',')[0]);
+        map.setView([x.lat, x.lon], 16);
+        box.innerHTML = '';
+      };
+    } catch {
+      box.innerHTML = '<span class="muted">장소 찾기가 잠시 안 돼요. 지도를 직접 눌러 주세요.</span>';
+    }
+  };
+  $('#pp-ok', m).onclick = () => {
+    if (!pick) return toast('지도를 눌러 위치를 골라 주세요.', true);
+    pick.place = $('#pp-name', m).value.trim();
+    map.remove();
+    m._close();
+    done(pick);
+  };
+}
+
+// ------------------------------------------------------------------
+// 이미지, GIF, 유튜브 검색
+// ------------------------------------------------------------------
+
+function searchModal(kind, done) {
+  const titles = { images: '🔍 이미지 검색', gif: '🎞️ GIF 검색', youtube: '▶️ 유튜브 검색' };
+  const m = modal({
+    title: titles[kind],
+    wide: true,
+    body: `<div class="seg" id="sr-tabs">${Object.entries(titles).map(([k, t]) => `<button type="button" data-k="${k}" class="${k === kind ? 'on' : ''}">${t}</button>`).join('')}</div>
+      <form class="copy-row" id="sr-form" style="margin-top:10px"><input type="search" id="sr-q" placeholder="찾을 낱말 (예: 고양이, 우주, 가을)" /><button class="btn primary">찾기</button></form>
+      <div class="sr-note muted" id="sr-note"></div>
+      <div class="sr-grid" id="sr-grid"></div>`,
+  });
+  const note = () => {
+    $('#sr-note', m).innerHTML = kind === 'youtube'
+      ? '유튜브 영상을 찾아 바로 붙여요.'
+      : '자유롭게 쓸 수 있는 사진(CC 라이선스, Openverse)만 찾아요. 출처가 함께 붙어요.';
+  };
+  note();
+  $('#sr-tabs', m).onclick = (e) => {
+    const b = e.target.closest('[data-k]');
+    if (!b) return;
+    kind = b.dataset.k;
+    m.querySelectorAll('#sr-tabs button').forEach((x) => x.classList.toggle('on', x === b));
+    $('#sr-grid', m).innerHTML = '';
+    note();
+    if ($('#sr-q', m).value.trim()) $('#sr-form', m).requestSubmit();
+  };
+  setTimeout(() => $('#sr-q', m).focus(), 30);
+  $('#sr-form', m).onsubmit = async (e) => {
+    e.preventDefault();
+    const q = $('#sr-q', m).value.trim();
+    if (!q) return;
+    const grid = $('#sr-grid', m);
+    grid.innerHTML = '<p class="muted">찾는 중…</p>';
+    try {
+      if (kind === 'youtube') {
+        let items;
+        try {
+          items = await api.youtubeSearch(q);
+        } catch (err) {
+          if (!err.noKey) throw err;
+          grid.innerHTML = `<div class="warn-box">유튜브 검색은 아직 연결되지 않았어요. 아래 버튼으로 유튜브에서 찾은 뒤, 영상 주소를 복사해서 <b>🔗 링크</b>에 붙여 넣어 주세요.</div>
+            <a class="btn" style="margin-top:8px" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/results?search_query=${encodeURIComponent(q)}">▶️ 유튜브에서 '${esc(q)}' 찾기</a>`;
+          return;
+        }
+        grid.innerHTML = items.length
+          ? items.map((v, i) => `<button type="button" class="sr-item yt" data-i="${i}"><img src="${esc(safeUrl(v.thumb))}" alt="" loading="lazy" /><span>${esc(v.title)}</span><small>${esc(v.channel || '')}</small></button>`).join('')
+          : '<p class="muted">찾지 못했어요.</p>';
+        grid.onclick = (ev) => {
+          const b = ev.target.closest('[data-i]');
+          if (!b) return;
+          const v = items[+b.dataset.i];
+          m._close();
+          done({ type: 'video', url: 'https://www.youtube.com/watch?v=' + v.id, name: v.title });
+        };
+        return;
+      }
+      const r = await fetch(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=30&mature=false${kind === 'gif' ? '&extension=gif' : ''}`);
+      if (!r.ok) throw new Error('검색이 잠시 안 돼요. 조금 뒤에 다시 해 주세요.');
+      const list = ((await r.json()).results || []).filter((x) => /^https:/.test(x.thumbnail || ''));
+      grid.innerHTML = list.length
+        ? list.map((x, i) => `<button type="button" class="sr-item" data-i="${i}" title="${esc(x.title || '')}"><img src="${esc(kind === 'gif' && /^https:/.test(x.url) ? x.url : x.thumbnail)}" alt="${esc(x.title || '')}" loading="lazy" referrerpolicy="no-referrer" /></button>`).join('')
+        : '<p class="muted">찾지 못했어요. 다른 낱말로 찾아 보세요.</p>';
+      grid.onclick = (ev) => {
+        const b = ev.target.closest('[data-i]');
+        if (!b) return;
+        const x = list[+b.dataset.i];
+        const lic = x.license ? `CC ${String(x.license).toUpperCase()}${x.license_version ? ' ' + x.license_version : ''}` : '';
+        m._close();
+        done({
+          type: 'image',
+          url: /^https:/.test(x.url) ? x.url : x.thumbnail,
+          thumb: kind === 'gif' ? null : x.thumbnail,
+          name: (x.title || '').slice(0, 200),
+          source: 'openverse',
+          credit: [x.title, x.creator, lic].filter(Boolean).join(' · ').slice(0, 200),
+        });
+      };
+    } catch (err) {
+      grid.innerHTML = `<p class="muted">${esc(errMsg(err))}</p>`;
     }
   };
 }
@@ -1159,7 +2224,7 @@ function openPost(id) {
   S.openPostId = id;
   const m = modal({
     title: p.title ? esc(p.title) : '글',
-    wide: !!p.attachment,
+    wide: !!p.attachment || !!p.place,
     body: `<div class="detail" id="pd"></div>`,
     onClose: () => (S.openPostId = null),
   });
@@ -1184,31 +2249,36 @@ function drawPostDetail(m, first) {
   const comments = commentsOf(p.id);
   const vid = $('.post-video iframe', pd);
   const card = `<article class="post c-${p.color || 'white'}" data-id="${p.id}">
-      ${vid && !first ? '' : attachmentHtml(p.attachment, true)}
+      ${vid && !first ? '' : attachmentHtml(p.attachment, true, p)}
       <div class="post-inner">
-        <div class="post-meta">${st.showAuthor && p.author_name ? `<span class="author">${esc(p.author_name)}</span>` : ''}
+        <div class="post-meta">${p.pinned ? '<span class="pin">📌</span>' : ''}${st.showAuthor && p.author_name ? `${avatarHtml(p.author_name, p.author_avatar, 'ava xs')}<span class="author">${esc(p.author_name)}</span>` : ''}
           <span class="time">${esc(fullDate(p.created_at))}</span><span class="spacer"></span>
           ${canEdit(p) ? `<button class="icon-btn" data-act="post-menu" aria-label="글 메뉴">⋯</button>` : ''}</div>
         ${p.title ? `<h3 class="post-title">${esc(p.title)}</h3>` : ''}
-        ${p.body ? `<div class="post-body">${linkify(p.body)}</div>` : ''}
+        ${p.body ? `<div class="post-body">${fmt(p.body)}</div>` : ''}
+        ${p.place || p.lat != null ? `<a class="post-place" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=16/${p.lat}/${p.lng}">📍 ${esc(p.place || '지도에서 보기')}</a>` : ''}
       </div>
-      ${p.approved && st.reactions !== 'none' ? `<footer class="post-foot">${reactionsHtml(p)}</footer>` : ''}
+      ${isPublic(p) && st.reactions !== 'none' ? `<footer class="post-foot">${reactionsHtml(p)}</footer>` : ''}
     </article>`;
-  const commentsHtml = st.comments && p.approved
+  const commentForm = needLogin()
+    ? `<div class="comment-form"><button type="button" class="btn google-btn" data-act="login"><span class="g">G</span> 구글로 로그인하고 댓글 달기</button></div>`
+    : st.frozen ? '' : `<form class="comment-form" data-form="comment">
+          ${S.user ? `<div class="cf-row as-user">${avatarHtml(userName(), userAvatar(), 'ava xs')} <b>${esc(userName())}</b></div>`
+            : `<div class="cf-row"><input type="text" id="cm-name" maxlength="40" placeholder="이름 (선택)" value="${esc(S.name)}" /></div>`}
+          <textarea id="cm-body" maxlength="1000" placeholder="댓글을 남겨 주세요"></textarea>
+          <div style="text-align:right"><button class="btn primary small">댓글 달기</button></div>
+        </form>`;
+  const commentsHtml = st.comments && isPublic(p)
     ? `<div class="comments"><b>댓글 ${comments.length}</b>
         ${comments
           .map(
-            (c) => `<div class="comment"><div class="c-ava" style="background:${avatarColor(c.author_name)}">${esc((c.author_name || '?').slice(0, 1))}</div>
+            (c) => `<div class="comment">${avatarHtml(c.author_name || '?', c.author_avatar, 'c-ava')}
             <div class="c-main"><div class="c-top"><b>${esc(c.author_name || '이름 없음')}</b><span>${timeAgo(c.created_at)}</span>
             ${isAdmin() || isMine(c) ? `<button class="btn ghost small danger" data-act="del-comment" data-id="${c.id}">지우기</button>` : ''}</div>
             <div class="c-body">${linkify(c.body)}</div></div></div>`
           )
           .join('')}
-        <form class="comment-form" data-form="comment">
-          <div class="cf-row"><input type="text" id="cm-name" maxlength="40" placeholder="이름 (선택)" value="${esc(S.name)}" /></div>
-          <textarea id="cm-body" maxlength="1000" placeholder="댓글을 남겨 주세요"></textarea>
-          <div style="text-align:right"><button class="btn primary small">댓글 달기</button></div>
-        </form></div>`
+        ${commentForm}</div>`
     : '';
 
   if (vid && !first) {
@@ -1256,18 +2326,26 @@ function settingsModal() {
         <div class="bg-pick" id="st-bg">${Object.entries(BACKGROUNDS)
           .map(([k, v]) => `<button type="button" class="${k === st.background ? 'on' : ''}" data-bg="${k}" style="background:${v.css}" title="${k}"></button>`)
           .join('')}</div></div>
+      <div class="field"><span class="label">배경 사진</span>
+        <div class="bg-photo">${st.backgroundImage ? `<img src="${esc(safeUrl(st.backgroundImage))}" alt="" id="st-photo-img" />` : '<span class="muted" id="st-photo-img">없음</span>'}
+          <label class="btn small">🖼️ 사진 올리기<input type="file" accept="image/*" id="st-photo" class="sr" /></label>
+          <button type="button" class="btn small" id="st-photo-x">빼기</button></div></div>
       <div class="field"><span class="label">글꼴</span>${seg('font', [['sans', '기본'], ['serif', '명조'], ['hand', '손글씨'], ['mono', '고정폭']])}</div>
-      <div class="field"><span class="label">반응</span>${seg('reactions', [['like', '❤️ 좋아요'], ['vote', '👍 찬반'], ['star', '⭐ 별점'], ['none', '없음']])}
+      <div class="field"><span class="label">반응</span>${seg('reactions', [['like', '❤️ 좋아요'], ['vote', '👍 찬반'], ['star', '⭐ 별점'], ['grade', '💯 점수 (선생님만)'], ['none', '없음']])}
         <span class="muted" style="font-size:12px">반응 종류를 바꾸면 지금까지의 반응은 지워져요.</span></div>
-      <div class="field"><span class="label">글 순서 (담벼락, 그리드, 스트림)</span>${seg('sort', [['new', '새 글 먼저'], ['old', '먼저 쓴 글 먼저']])}</div>
+      <div class="field"><span class="label">글 순서 (담벼락, 그리드, 스트림)</span>${seg('sort', [['new', '새 글 먼저'], ['old', '먼저 쓴 글 먼저'], ['popular', '인기순']])}</div>
       <div class="field">
         ${sw('comments', '댓글', '글마다 댓글을 달 수 있어요')}
         ${sw('approval', '선생님 승인 후 공개', '학생 글은 선생님이 승인해야 모두에게 보여요')}
         ${sw('showAuthor', '작성자 이름 보이기', '글과 댓글에 이름을 적고 보여 줘요')}
+        ${sw('showTime', '쓴 시간 보이기', '카드에 "3분 전" 같은 시간을 보여 줘요')}
+        ${api.auth.available ? sw('loginRequired', '구글 로그인한 사람만 참여', '글, 댓글, 반응, 투표를 하려면 구글로 로그인해야 해요') : ''}
+        ${sw('filter', '나쁜 말 거르기', '욕설이 들어간 글은 선생님 확인 뒤에 보이고, 댓글은 막아요')}
         ${sw('useSections', '섹션으로 묶기', '담벼락, 그리드, 스트림에서도 섹션별로 모아 보여요')}
         ${sw('locked', '글쓰기 잠그기', '선생님만 글을 쓸 수 있어요 (보기, 반응, 댓글은 가능)')}
+        ${sw('frozen', '🧊 보드 얼리기', '아무도 글, 댓글, 반응을 더할 수 없어요. 보기만 돼요')}
       </div>
-      ${b.layout !== 'columns' ? `<div class="field"><span class="label">섹션</span><button class="btn small" type="button" id="st-secs">섹션 관리</button></div>` : ''}`,
+      ${b.layout !== 'columns' && b.layout !== 'rows' ? `<div class="field"><span class="label">섹션</span><button class="btn small" type="button" id="st-secs">섹션 관리</button></div>` : ''}`,
     foot: `<button class="btn" data-close>취소</button><button class="btn primary" id="st-save">저장</button>`,
   });
 
@@ -1290,6 +2368,25 @@ function settingsModal() {
   });
   const secBtn = $('#st-secs', m);
   if (secBtn) secBtn.onclick = () => sectionsModal();
+  $('#st-photo', m).onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    const box = $('#st-photo-img', m);
+    box.outerHTML = '<span class="muted" id="st-photo-img">올리는 중…</span>';
+    try {
+      const big = await shrinkImage(f, 1920, 0.8);
+      draft.settings.backgroundImage = await api.uploadImage(S.board.id, big.blob, big.ext);
+      $('#st-photo-img', m).outerHTML = `<img src="${esc(draft.settings.backgroundImage)}" alt="" id="st-photo-img" />`;
+    } catch (err) {
+      toast(errMsg(err), true);
+      $('#st-photo-img', m).textContent = '없음';
+    }
+  };
+  $('#st-photo-x', m).onclick = () => {
+    draft.settings.backgroundImage = '';
+    $('#st-photo-img', m).outerHTML = '<span class="muted" id="st-photo-img">없음</span>';
+  };
 
   $('#st-save', m).onclick = async (e) => {
     e.target.disabled = true;
@@ -1307,7 +2404,7 @@ function settingsModal() {
         S.myRx = {};
         await resync();
       }
-      if (draft.layout === 'columns' && !S.sections.size) await resync();
+      if ((draft.layout === 'columns' || draft.layout === 'rows') && !S.sections.size) await resync();
       m._close();
       toast('저장했어요.');
     } catch (err) {
@@ -1416,6 +2513,10 @@ function boardUrl(withKey = false) {
   return `${base}#/b/${S.slug}${k ? '?k=' + k : ''}`;
 }
 
+function embedCode() {
+  return `<iframe src="${boardUrl()}" width="100%" height="640" style="border:0;border-radius:12px" allow="camera;microphone;clipboard-write" title="${S.board.title.replace(/"/g, '')}"></iframe>`;
+}
+
 function qrSvg(text, cell = 6) {
   if (!window.qrcode) return '';
   const q = window.qrcode(0, 'M');
@@ -1434,6 +2535,8 @@ function shareModal() {
       <div class="field"><span class="label">QR 코드 (휴대폰 카메라로 찍으면 들어와요)</span>
         <div class="share-qr">${qrSvg(url)}</div>
         <button class="btn" data-act="qr-full" style="margin-top:8px">📺 크게 띄우기 (화면에 보여 주기)</button></div>
+      <div class="field"><span class="label">다른 누리집에 넣기 (임베드 코드)</span>
+        <div class="copy-row"><input type="text" readonly value="${esc(embedCode())}" /><button class="btn" data-copy="${esc(embedCode())}">복사</button></div></div>
       ${
         isAdmin() && !boardKey()
           ? `<p class="muted">선생님 코드로 관리하고 있어요. 다른 컴퓨터에서도 홈 화면에서 선생님 코드를 넣으면 돼요.</p>`
@@ -1466,24 +2569,31 @@ function qrFull() {
 
 function exportCsv() {
   const st = settings();
-  const rows = [['섹션', '제목', '내용', '첨부', '작성자', '작성 시각', '승인', '반응', '댓글']];
-  const posts = S.board.layout === 'columns' || S.board.layout === 'timeline'
-    ? [...S.posts.values()].sort((a, b) => a.position - b.position)
-    : sortedPosts(S.posts.values());
+  const rows = [['섹션', '제목', '내용', '첨부', '장소', '작성자', '작성 시각', '승인', '반응', '댓글']];
+  const q = S.query;
+  S.query = '';
+  const posts = orderedPosts();
+  S.query = q;
   posts.forEach((p) => {
     const r = p.reactions || {};
     const rx =
       st.reactions === 'like' ? `좋아요 ${r.count || 0}` :
       st.reactions === 'vote' ? `찬성 ${r.up || 0} / 반대 ${r.down || 0}` :
-      st.reactions === 'star' ? (r.count ? `별점 ${(r.sum / r.count).toFixed(1)} (${r.count}명)` : '') : '';
+      st.reactions === 'star' ? (r.count ? `별점 ${(r.sum / r.count).toFixed(1)} (${r.count}명)` : '') :
+      st.reactions === 'grade' ? (r.count ? `${r.sum}점` : '') : '';
+    const a = p.attachment;
+    const attText = !a ? '' : a.type === 'poll'
+      ? `투표: ${a.question} / ` + a.options.map((o, i) => `${o} ${(p.poll_counts || {})[i] || 0}표`).join(', ')
+      : a.type === 'album' ? a.items.map((x) => x.url).join('\n') : a.url?.startsWith('data:') ? '(첨부)' : a.url || '';
     rows.push([
       S.sections.get(p.section_id)?.title || '',
       p.title,
       p.body,
-      p.attachment?.url?.startsWith('data:') ? '(사진)' : p.attachment?.url || '',
+      attText,
+      p.place || (p.lat != null ? `${p.lat}, ${p.lng}` : ''),
       p.author_name,
       fullDate(p.created_at),
-      p.approved ? '예' : '대기',
+      p.approved ? (isScheduled(p) ? '예약 ' + fullDate(p.publish_at) : '예') : '대기',
       rx,
       commentsOf(p.id).map((c) => `${c.author_name || '이름 없음'}: ${c.body}`).join('\n'),
     ]);
@@ -1505,7 +2615,7 @@ async function react(p, v) {
   S.myRx[p.id] = v;
   scheduleRender();
   try {
-    const summary = await api.react(p.id, S.token, v);
+    const summary = await api.react(p.id, S.token, v, S.adminKey);
     if (!v) delete S.myRx[p.id];
     localChange({ type: 'post', op: 'PATCH', id: p.id, patch: { reactions: summary } });
   } catch (err) {
@@ -1518,12 +2628,37 @@ async function react(p, v) {
 function postMenu(anchor, p) {
   const items = [{ text: '✏️ 고치기', run: () => composer({ post: p }) }];
   const st = settings();
+  const patch = async (ch, msg) => {
+    try {
+      const row = await api.updatePost(p.id, S.token, ch, S.adminKey);
+      localChange({ type: 'post', op: 'UPSERT', row });
+      if (ch.approved === false || (ch.publish_at && isScheduled(row))) api.broadcast(S.slug, { type: 'post', op: 'DELETE', id: p.id });
+      if (msg) toast(msg);
+    } catch (err) {
+      toast(errMsg(err), true);
+    }
+  };
   if (isAdmin()) {
     items.push(
       p.approved
         ? { text: '🙈 숨기기 (승인 취소)', run: () => setApproved(p, false) }
         : { text: '✅ 승인하기', run: () => setApproved(p, true) }
     );
+    items.push(p.pinned ? { text: '📌 고정 풀기', run: () => patch({ pinned: false }) } : { text: '📌 맨 위에 고정', run: () => patch({ pinned: true }, '고정했어요.') });
+    if (isScheduled(p)) items.push({ text: '🚀 지금 바로 공개', run: () => patch({ publish_at: null }, '공개했어요.') });
+    items.push({ text: '📋 다른 보드로 복사', run: () => copyPostModal(p) });
+  }
+  if (S.board.layout === 'canvas') {
+    items.push(p.connect_to
+      ? { text: '✂️ 연결선 지우기', run: () => patch({ connect_to: null }) }
+      : { text: '➡️ 다른 글과 선으로 잇기', run: () => {
+          S.connectFrom = p.id;
+          scheduleRender();
+          toast('이을 글을 눌러 주세요. (Esc로 취소)');
+        } });
+  }
+  if (S.board.layout === 'map' || p.lat != null) {
+    items.push({ text: '📍 위치 바꾸기', run: () => placePicker(p.lat != null ? { lat: p.lat, lng: p.lng, place: p.place } : null, (v) => patch(v)) });
   }
   items.push({ label: '카드 색' });
   items.push({
@@ -1593,12 +2728,219 @@ function boardMenu(anchor) {
     { text: '🖨️ 인쇄 · PDF로 저장', run: () => window.print() },
     { text: '🔄 새로 고침', run: () => resync().then(() => toast('최신 내용으로 바꿨어요.')) },
   ];
+  items.splice(1, 0, { text: '▶️ 슬라이드쇼', run: slideshow });
   if (isAdmin()) {
     items.push('-', { text: '⚙️ 보드 설정', run: settingsModal });
+    items.push({ text: '📑 보드 복제 (리메이크)', run: remakeModal });
     items.push({ text: '🗑️ 보드 지우기', danger: true, run: deleteBoard });
   }
   menu(anchor, items);
 }
+
+function remakeModal() {
+  const m = modal({
+    title: '📑 보드 복제 (리메이크)',
+    body: `<p class="muted" style="margin-top:0">설정, 배경, 섹션을 그대로 복사한 새 보드를 만들어요. 다음 반이나 다음 연수에 다시 쓸 때 좋아요.</p>
+      <div class="field"><label for="rm-title">새 보드 제목</label><input type="text" id="rm-title" maxlength="200" value="${esc(S.board.title + ' (복사본)')}" /></div>
+      <label class="switch-row"><span class="sw-text"><b>글도 함께 복사</b><span>공개된 글을 모두 옮겨요 (반응, 댓글은 빼고)</span></span>
+        <span class="toggle"><input type="checkbox" id="rm-posts" /><span></span></span></label>`,
+    foot: `<button class="btn" data-close>취소</button><button class="btn primary" id="rm-go">복제하기</button>`,
+  });
+  $('#rm-go', m).onclick = async (e) => {
+    e.target.disabled = true;
+    try {
+      const res = await api.remakeBoard(S.slug, S.adminKey, $('#rm-title', m).value.trim(), $('#rm-posts', m).checked);
+      ls.set('cb-admin-' + res.slug, res.admin_key);
+      rememberBoard(res.board, true);
+      m._close();
+      toast('복제했어요!');
+      location.hash = '#/b/' + res.slug;
+    } catch (err) {
+      toast(errMsg(err), true);
+      e.target.disabled = false;
+    }
+  };
+}
+
+async function copyPostModal(p) {
+  const local = ls.get('cb-my-boards', []).filter((b) => b.slug !== S.slug && (ls.get('cb-admin-' + b.slug) || ls.get('cb-teacher-key')));
+  let list = local.map((b) => ({ slug: b.slug, title: b.title, icon: b.icon }));
+  const tk = ls.get('cb-teacher-key');
+  if (tk) {
+    try {
+      list = (await api.teacherBoards(tk)).filter((b) => b.slug !== S.slug);
+    } catch {}
+  }
+  const m = modal({
+    title: '📋 다른 보드로 복사',
+    body: list.length
+      ? `<div class="board-list">${list.map((b) => `<button class="board-item" data-slug="${esc(b.slug)}"><div class="bi-icon">${esc(b.icon)}</div><div class="bi-text"><div class="bi-title">${esc(b.title)}</div></div></button>`).join('')}</div>`
+      : '<p class="muted">복사할 수 있는 다른 보드가 없어요. 내가 관리하는 보드만 고를 수 있어요.</p>',
+  });
+  m.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-slug]');
+    if (!b) return;
+    const target = b.dataset.slug;
+    try {
+      await api.createPost(target, S.token, {
+        title: p.title, body: p.body, attachment: p.attachment, color: p.color, author_name: p.author_name,
+        lat: p.lat, lng: p.lng, place: p.place,
+      }, ls.get('cb-admin-' + target) || tk);
+      m._close();
+      toast('복사했어요.');
+    } catch (err) {
+      toast(errMsg(err), true);
+    }
+  });
+}
+
+function gradeModal(p) {
+  const r = p.reactions || {};
+  const cur = r.count ? r.sum : '';
+  const m = modal({
+    title: '💯 점수 주기',
+    body: `<div class="field"><label for="gr-v">점수 (0~100)</label><input type="number" id="gr-v" min="0" max="100" value="${cur}" /></div>
+      <div class="seg" id="gr-quick">${[100, 90, 80, 70, 60, 50].map((v) => `<button type="button" data-v="${v}">${v}</button>`).join('')}</div>`,
+    foot: `<button class="btn" id="gr-x">점수 지우기</button><button class="btn primary" id="gr-ok">주기</button>`,
+  });
+  $('#gr-quick', m).onclick = (e) => {
+    const b = e.target.closest('[data-v]');
+    if (b) $('#gr-v', m).value = b.dataset.v;
+  };
+  const set = async (v) => {
+    try {
+      const summary = await api.react(p.id, S.token, v, S.adminKey);
+      localChange({ type: 'post', op: 'PATCH', id: p.id, patch: { reactions: summary } });
+      m._close();
+    } catch (err) {
+      toast(errMsg(err), true);
+    }
+  };
+  $('#gr-ok', m).onclick = () => {
+    const v = Math.round(Number($('#gr-v', m).value));
+    if (!Number.isFinite(v) || v < 0 || v > 100) return toast('0부터 100까지 써 주세요.', true);
+    set(v === 0 ? 0 : v);
+  };
+  $('#gr-x', m).onclick = () => set(0);
+  setTimeout(() => $('#gr-v', m).focus(), 30);
+}
+
+async function vote(p, choice) {
+  const before = S.myVotes[p.id];
+  if (choice < 0) delete S.myVotes[p.id];
+  else S.myVotes[p.id] = choice;
+  scheduleRender();
+  try {
+    const counts = await api.votePoll(p.id, S.token, choice < 0 ? null : choice);
+    localChange({ type: 'post', op: 'PATCH', id: p.id, patch: { poll_counts: counts } });
+  } catch (err) {
+    if (before == null) delete S.myVotes[p.id];
+    else S.myVotes[p.id] = before;
+    toast(errMsg(err), true);
+    scheduleRender();
+  }
+}
+
+// ------------------------------------------------------------------
+// 슬라이드쇼
+// ------------------------------------------------------------------
+
+let slideIdx = 0;
+let slideTimer = null;
+function slideshow() {
+  const list = orderedPosts();
+  if (!list.length) return toast('보여 줄 글이 없어요.');
+  closeAll();
+  slideIdx = 0;
+  const el = document.createElement('div');
+  el.className = 'slideshow';
+  el.tabIndex = -1;
+  document.body.appendChild(el);
+  el.focus();
+  drawSlide();
+  el.requestFullscreen?.().catch(() => {});
+}
+
+function drawSlide() {
+  const el = $('.slideshow');
+  if (!el) return;
+  const list = orderedPosts();
+  if (!list.length) return closeSlides();
+  slideIdx = Math.max(0, Math.min(slideIdx, list.length - 1));
+  const p = list[slideIdx];
+  const st = settings();
+  const sec = S.sections.get(p.section_id)?.title;
+  const playing = $('.ss-video iframe, .slideshow video, .slideshow audio', el);
+  const keepMedia = playing && el.dataset.post === p.id;
+  el.dataset.post = p.id;
+  const top = `<div class="ss-top"><span>${esc(S.board.icon)} ${esc(S.board.title)}${sec ? ' · ' + esc(sec) : ''}</span><span class="spacer"></span>
+      <span>${slideIdx + 1} / ${list.length}</span>
+      <button class="icon-btn" data-ss="auto" title="자동 넘기기">${slideTimer ? '⏸' : '⏵'}</button>
+      <button class="icon-btn" data-ss="close" title="닫기 (Esc)">✕</button></div>`;
+  const att = p.attachment ? `<div class="ss-att ${youtubeId(p.attachment.url || '') ? 'ss-video' : ''}">${attachmentHtml(p.attachment, true, p)}</div>` : '';
+  const text = `<div class="ss-text c-${esc(p.color || 'white')}">
+      ${p.title ? `<h2>${esc(p.title)}</h2>` : ''}
+      ${p.body ? `<div class="ss-body">${fmt(p.body)}</div>` : ''}
+      ${p.place ? `<div class="post-place">📍 ${esc(p.place)}</div>` : ''}
+      <div class="ss-meta">${st.showAuthor && p.author_name ? avatarHtml(p.author_name, p.author_avatar, 'ava sm') + ' <b>' + esc(p.author_name) + '</b>' : ''}
+        ${isPublic(p) ? `<span class="post-foot" data-id="${p.id}">${reactionsHtml(p)}</span>` : ''}</div></div>`;
+  if (keepMedia) {
+    el.querySelector('.ss-top').outerHTML = top;
+    el.querySelector('.ss-text').outerHTML = text;
+    return;
+  }
+  el.innerHTML = `${top}<div class="ss-stage ${p.attachment ? '' : 'text-only'}" data-id="${p.id}">${att}${text}</div>
+    <button class="ss-nav prev" data-ss="prev" aria-label="이전">‹</button><button class="ss-nav next" data-ss="next" aria-label="다음">›</button>`;
+}
+
+function closeSlides() {
+  clearInterval(slideTimer);
+  slideTimer = null;
+  $('.slideshow')?.remove();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  scheduleRender();
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-ss]');
+  if (!b) return;
+  const a = b.dataset.ss;
+  if (a === 'close') return closeSlides();
+  if (a === 'prev') slideIdx--;
+  if (a === 'next') slideIdx++;
+  if (a === 'auto') {
+    if (slideTimer) {
+      clearInterval(slideTimer);
+      slideTimer = null;
+    } else {
+      slideTimer = setInterval(() => {
+        slideIdx = (slideIdx + 1) % Math.max(1, orderedPosts().length);
+        drawSlide();
+      }, 6000);
+    }
+  }
+  drawSlide();
+});
+
+document.addEventListener('keydown', (e) => {
+  if ($('.slideshow')) {
+    if (e.key === 'Escape') closeSlides();
+    else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') (slideIdx++, drawSlide(), e.preventDefault());
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') (slideIdx--, drawSlide(), e.preventDefault());
+    return;
+  }
+  if (e.key === 'Escape' && S.connectFrom) {
+    S.connectFrom = null;
+    scheduleRender();
+  }
+  if ($('.lightbox') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+    $(e.key === 'ArrowRight' ? '.lightbox .lb-next' : '.lightbox .lb-prev')?.click();
+  }
+});
+
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && $('.slideshow')) closeSlides();
+});
 
 async function deleteBoard() {
   const t = prompt(`보드를 지우면 글, 댓글이 모두 사라지고 되돌릴 수 없어요.\n지우려면 보드 제목 '${S.board.title}'을(를) 그대로 써 주세요.`);
@@ -1620,11 +2962,74 @@ document.addEventListener('click', async (e) => {
   if (!el) return;
   const act = el.dataset.act;
   const card = el.closest('.post');
-  const p = card ? S.posts.get(card.dataset.id) : null;
+  const p = card ? S.posts.get(card.dataset.id) : S.posts.get(el.closest('.ss-stage, .post-foot[data-id]')?.dataset.id) || null;
+
+  // 캔버스 선 잇기: 이을 글을 고르는 중이면 카드 클릭을 가로채요.
+  if (S.connectFrom && card && p && act !== 'post-menu') {
+    e.preventDefault();
+    e.stopPropagation();
+    const from = S.connectFrom;
+    S.connectFrom = null;
+    if (from === p.id) return scheduleRender();
+    try {
+      const row = await api.updatePost(from, S.token, { connect_to: p.id }, S.adminKey);
+      localChange({ type: 'post', op: 'UPSERT', row });
+      toast('선으로 이었어요.');
+    } catch (err) {
+      toast(errMsg(err), true);
+      scheduleRender();
+    }
+    return;
+  }
 
   switch (act) {
     case 'new-board':
-      return newBoardModal(el.dataset.layout);
+      return newBoardModal(el.dataset.layout, el.dataset.template != null ? +el.dataset.template : undefined);
+    case 'login':
+      return login();
+    case 'user-menu':
+      return menu(el, [
+        { label: `${userName()} (${S.user?.email || ''})` },
+        { text: '🚪 로그아웃', run: async () => {
+          await api.auth.signOut();
+          S.user = null;
+          toast('로그아웃했어요.');
+          S.slug ? resync().then(render) : renderHome();
+        } },
+      ]);
+    case 'search': {
+      const box = $('.bh-search');
+      box.classList.toggle('open');
+      if (box.classList.contains('open')) box.querySelector('input').focus();
+      else {
+        S.query = '';
+        box.querySelector('input').value = '';
+        renderBody();
+      }
+      return;
+    }
+    case 'slideshow':
+      return slideshow();
+    case 'vote':
+      e.stopPropagation();
+      if (needLogin()) return loginNeededModal();
+      return p && vote(p, Number(el.dataset.choice));
+    case 'grade':
+      e.stopPropagation();
+      return p && gradeModal(p);
+    case 'open-post-id':
+      return openPost(el.dataset.id);
+    case 'map-focus': {
+      const t = S.posts.get(el.dataset.id);
+      if (t && S.map) {
+        S.map.setView([t.lat, t.lng], Math.max(S.map.getZoom(), 15));
+        S.mapLayer.eachLayer((l) => {
+          const ll = l.getLatLng();
+          if (ll.lat === t.lat && ll.lng === t.lng) l.openPopup();
+        });
+      }
+      return;
+    }
     case 'teacher-logout':
       ls.del('cb-teacher-key');
       return renderHome();
@@ -1643,15 +3048,28 @@ document.addEventListener('click', async (e) => {
       return p && postMenu(el, p);
     case 'react':
       e.stopPropagation();
+      if (needLogin()) return loginNeededModal();
       return p && react(p, Number(el.dataset.v));
     case 'approve':
       return p && setApproved(p, true);
     case 'zoom': {
       if (card?.dataset.justDragged) return;
+      const post = p || S.posts.get(el.closest('[data-id]')?.dataset.id);
+      const album = post?.attachment?.type === 'album' ? post.attachment.items.map((x) => x.url) : [el.dataset.src];
+      let i = Math.max(0, +(el.dataset.album || 0));
       const lb = document.createElement('div');
       lb.className = 'lightbox';
-      lb.innerHTML = `<img src="${esc(safeUrl(el.dataset.src))}" alt="" />`;
-      lb.onclick = () => lb.remove();
+      const draw = () => {
+        lb.innerHTML = `<img src="${esc(safeUrl(album[i]))}" alt="" />${album.length > 1
+          ? `<button class="lb-prev" aria-label="이전">‹</button><button class="lb-next" aria-label="다음">›</button><span class="lb-count">${i + 1} / ${album.length}</span>` : ''}`;
+      };
+      draw();
+      lb.onclick = (ev) => {
+        if (ev.target.closest('.lb-prev')) i = (i - 1 + album.length) % album.length;
+        else if (ev.target.closest('.lb-next')) i = (i + 1) % album.length;
+        else return lb.remove();
+        draw();
+      };
       return document.body.appendChild(lb);
     }
     case 'del-comment':
@@ -1722,12 +3140,12 @@ document.addEventListener('submit', async (e) => {
   }
   if (form.dataset.form === 'comment') {
     const body = $('#cm-body', form).value.trim();
-    const name = $('#cm-name', form).value.trim();
+    const name = $('#cm-name', form)?.value.trim() ?? userName();
     if (!body) return;
     const btn = form.querySelector('button');
     btn.disabled = true;
     try {
-      if (name !== S.name) {
+      if (!S.user && name !== S.name) {
         S.name = name;
         ls.set('cb-name', name);
       }
@@ -1754,6 +3172,27 @@ setInterval(() => S.slug && !document.querySelector('.modal-back') && scheduleRe
 
 (async () => {
   S.myHash = await sha256(S.token);
+  if (api.auth.available) {
+    try {
+      S.user = await api.auth.user();
+    } catch {}
+    // 구글 로그인에서 돌아왔으면 원래 보던 곳으로
+    const back = sessionStorage.getItem('cb-return');
+    if (location.search.includes('code=') || location.search.includes('error=')) {
+      if (/error=/.test(location.search)) toast('로그인하지 못했어요. 다시 해 주세요.', true);
+      history.replaceState(null, '', location.pathname + (back || location.hash || '#/'));
+      sessionStorage.removeItem('cb-return');
+    } else if (back && S.user) {
+      sessionStorage.removeItem('cb-return');
+    }
+    api.auth.onChange((u) => {
+      const changed = (u?.id || null) !== (S.user?.id || null);
+      S.user = u;
+      if (!changed) return;
+      if (S.slug) resync().then(() => S.board && render());
+      else if (!S.slug && $('.home')) renderHome();
+    });
+  }
   window.addEventListener('hashchange', route);
   route();
 })();
