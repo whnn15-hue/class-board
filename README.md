@@ -4,6 +4,12 @@
 
 설치: [docs/설치하기.md](docs/설치하기.md)
 
+## 지금 설치된 곳
+
+- 사이트: https://class-board-5ckn.netlify.app
+- Supabase 프로젝트: `qhralhkxtcgmwnwgknyf` (서울, ap-northeast-2)
+- MCP 서버: `https://qhralhkxtcgmwnwgknyf.supabase.co/functions/v1/mcp?key=…` (키는 저장소에 없어요)
+
 ## 할 수 있는 것
 
 - 레이아웃 6가지: 담벼락, 그리드, 스트림, 칸 나누기(섹션), 캔버스(자유 배치), 타임라인
