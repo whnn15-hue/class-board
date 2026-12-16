@@ -11,6 +11,18 @@ function geometry(o) {
   return `left:${o.x}px;top:${o.y}px;width:${o.w}px;height:${o.h}px;transform:rotate(${o.rotation}deg)`;
 }
 
+// 예전 캔버스 글(그리기 개체가 아닌 글)까지 한 화면에 들어가려면 얼마나 줄여야 하는지 구해요.
+export function legacyFit(posts) {
+  let right = W, bottom = H;
+  posts.forEach((p, i) => {
+    const o = readObject(p);
+    const x = o ? o.x + o.w : (p.x ?? 40 + i % 3 * 300) + 290;
+    const y = o ? o.y + o.h : (p.y ?? 40 + Math.floor(i / 3) * 220) + 240;
+    right = Math.max(right, x); bottom = Math.max(bottom, y);
+  });
+  return Math.min(W / right, H / bottom);
+}
+
 export function previewObject(p) {
   const obj = readObject(p);
   if (!obj || ['text','note','image'].includes(obj.kind)) return '';
@@ -528,7 +540,10 @@ export function createSandbox(ctx) {
   }
   function slide(id) {
     const items = pages.visible([...S.posts.values()].filter(isPublic), id).sort((a,b) => layer(a)-layer(b));
-    const content = items.map((p,i) => objectHtml(p,i)).join('');
+    let content = items.map((p,i) => objectHtml(p,i)).join('');
+    // 예전 캔버스 보드의 글은 화면보다 멀리 있을 수 있어요. 잘리지 않게 한 장에 맞춰 줄여요.
+    const fitScale = legacyFit(items);
+    if (fitScale < 1) content = `<div style="position:absolute;inset:0;transform:scale(${fitScale});transform-origin:0 0">${content}</div>`;
     return `<div class="sb-slide" inert style="background:${esc(pages.background(id))}">${content}</div>`;
   }
   return { html, bind, slide, pages, receiveCursor:cursors.receive, dispose() { disposed = true; unbind(); S.dragging = false; } };

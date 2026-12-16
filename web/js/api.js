@@ -170,6 +170,8 @@ function supabaseApi(url, anonKey) {
       const subs = [];
       const pub = client.channel('board:' + slug, { config: { broadcast: { self: false }, presence: { key: me || randomHex(6) } } });
       pub.on('broadcast', { event: 'change' }, (m) => onEvent(m.payload));
+      // 샌드박스 커서는 데이터 변경과 다른 이름으로 보내요. 예전 화면이 커서를 받고 다시 그리지 않게 해요.
+      pub.on('broadcast', { event: 'cursor' }, (m) => onEvent(m.payload));
       pub.on('presence', { event: 'sync' }, () => onPresence && onPresence(Object.keys(pub.presenceState()).length));
       pub.subscribe((s) => {
         onStatus(s);
@@ -192,6 +194,11 @@ function supabaseApi(url, anonKey) {
     broadcast(slug, payload) {
       const ch = channels.get(slug);
       if (ch) ch.send({ type: 'broadcast', event: 'change', payload }).catch(() => {});
+    },
+
+    broadcastCursor(slug, payload) {
+      const ch = channels.get(slug);
+      if (ch) ch.send({ type: 'broadcast', event: 'cursor', payload }).catch(() => {});
     },
   };
 }
@@ -728,5 +735,6 @@ function demoApi() {
     },
 
     broadcast() {},
+    broadcastCursor() {},
   };
 }

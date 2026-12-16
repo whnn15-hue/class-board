@@ -146,10 +146,13 @@ export async function saveCanvasPng(posts, background, filename) {
   if (!ctx) throw new Error('이 브라우저에서는 그림으로 저장할 수 없어요.');
   ctx.scale(SCALE, SCALE);
   paper(ctx, background);
+  // 예전 캔버스 글이 화면 밖에 있으면 잘리지 않게 그림 전체를 줄여요.
+  const shapes = posts.map((p, i) => readObject(p) || legacyCard(p, i));
+  const fitScale = Math.min(1, W / Math.max(W, ...shapes.map(o => o.x + o.w + 40)), H / Math.max(H, ...shapes.map(o => o.y + o.h + 40)));
+  if (fitScale < 1) ctx.scale(fitScale, fitScale);
   await document.fonts.ready;
   const font = getComputedStyle(document.querySelector('.layout-canvas') || document.body).fontFamily;
-  for (const [i, p] of posts.entries()) {
-    const o = readObject(p) || legacyCard(p, i);
+  for (const o of shapes) {
     ctx.save();
     ctx.translate(o.x + o.w/2, o.y + o.h/2);
     ctx.rotate(o.rotation * Math.PI / 180);

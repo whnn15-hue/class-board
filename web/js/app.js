@@ -1647,7 +1647,9 @@ async function uploadAttachment(f, name) {
 }
 
 function composer({ post = null, sectionId = null, at = null, neighbor = null } = {}) {
-  if (readObject(post)) return toast('샌드박스에서 개체를 선택해 편집해 주세요.');
+  if (readObject(post) && S.board.layout === 'canvas') return toast('샌드박스에서 개체를 선택해 편집해 주세요.');
+  // 다른 레이아웃에서 그리기 개체를 고치면 글자만 고치고 그리기 정보는 그대로 붙여 둬요.
+  const objTail = readObject(post) ? post.body.slice(post.body.lastIndexOf('<!--cb:canvas:1 ')) : '';
   if (!post && !toolVisible('compose')) return toast('이 보드에서 글쓰기 도구는 꺼져 있어요.');
   if (!post && needLogin()) return loginNeededModal();
   if (!post && !canWrite()) return toast('지금은 글을 쓸 수 없어요.', true);
@@ -1723,7 +1725,7 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
         <input type="file" id="cp-files" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" multiple />
         <input type="file" id="cp-cam" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" capture="environment" />
       </div>
-      <textarea id="cp-body" maxlength="5000" placeholder="환상적인 내용을 적어보세요…" aria-label="내용">${esc(post?.body || '')}</textarea>
+      <textarea id="cp-body" maxlength="5000" placeholder="환상적인 내용을 적어보세요…" aria-label="내용">${esc(post ? bodyText(post) : '')}</textarea>
       <div class="cp-options">
         <details class="cp-palette"><summary>카드 색</summary>
           <div class="color-pick" id="cp-colors">${Object.entries(COLORS)
@@ -1930,7 +1932,9 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
     e.target.disabled = true;
     try {
       if (editing) {
-        const row = await api.updatePost(post.id, S.token, { title, body, attachment: att, color, section_id, ...where, ...extra }, S.adminKey);
+        const full = objTail ? (body ? body + '\n' : '') + objTail : body;
+        if (full.length > 5000) throw new Error('글이 너무 길어요. 조금 줄여 주세요.');
+        const row = await api.updatePost(post.id, S.token, { title, body: full, attachment: att, color, section_id, ...where, ...extra }, S.adminKey);
         localChange({ type: 'post', op: 'UPSERT', row });
         if (!row.approved && post.approved) toast('고운 말로 다시 써 주세요. 선생님이 확인한 뒤 다시 보여요.', true);
       } else {

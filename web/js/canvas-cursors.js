@@ -43,7 +43,7 @@ export function createCursors({ S, api, randomHex, point, pages, tools, writable
     const laser = tools.active === 'laser' && !!(e.buttons & 1);
     const ev = { type:'canvas-cursor', peer, page:pages.id, leave, laser, x:Math.round(x), y:Math.round(y) };
     if (api.mode === 'demo') channel?.postMessage(ev);
-    else if (S.live) api.broadcast(slug,ev);
+    else if (S.live) api.broadcastCursor(slug,ev);
   }
   function bind(area, signal) {
     if (!enabled()) return;
