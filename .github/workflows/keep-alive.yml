@@ -1,5 +1,5 @@
 # Supabase 무료 프로젝트는 일주일 동안 아무도 안 쓰면 잠들어요.
-# 사흘마다 한 번 서버를 불러서 깨워 두고, 아무 데서도 안 쓰는 사진 파일도 정리해요.
+# 사흘마다 한 번 서버를 불러서 깨워 둬요. 파일 전체 정리는 함수에서 꺼져 있어요(CLEANUP_SWEEP).
 # 손으로 돌리려면: GitHub 저장소 > Actions > "Supabase 깨워 두기" > Run workflow
 name: Supabase 깨워 두기
 

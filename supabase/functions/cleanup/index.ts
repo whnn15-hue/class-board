@@ -1,8 +1,10 @@
 // 우리 보드 저장 공간 정리 (Supabase Edge Function, 누구나 부를 수 있음)
 //
 // 어떤 글이나 보드에서도 쓰지 않는 파일만 지워요.
-//  - 평소: 올린 지 하루가 지났는데 아무 데서도 안 쓰는 파일 (지운 글, 지운 보드의 사진 등)
 //  - ?board=<보드 id>: 그 보드가 이미 지워졌으면 그 보드 폴더의 안 쓰는 파일은 바로 지워요.
+//  - 전체 정리(올린 지 하루가 지났는데 아무 데서도 안 쓰는 파일)는 기본으로 꺼져 있어요.
+//    복제한 보드의 첨부를 옮기는 동안 아직 글에 연결되지 않은 파일이 지워지면 안 되기 때문이에요.
+//    켜려면 Supabase 함수 비밀 값 CLEANUP_SWEEP=on 을 넣어요.
 // 다른 보드로 복사한 글이 같은 사진을 쓰고 있으면 지우지 않아요.
 // GitHub Actions가 며칠마다 불러서, Supabase가 잠들지 않게 깨워 두는 일도 해요.
 //
@@ -19,6 +21,7 @@ const CORS = {
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 };
+const SWEEP = Deno.env.get('CLEANUP_SWEEP') === 'on';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function json(body: unknown, status = 200) {
@@ -39,7 +42,7 @@ Deno.serve(async (req) => {
     const rows = await sql<{ name: string }[]>`
       select o.name from storage.objects o
        where o.bucket_id = 'uploads'
-         and (o.created_at < now() - interval '1 day'
+         and ((${SWEEP}::boolean and o.created_at < now() - interval '1 day')
               or (${board || null}::uuid is not null
                   and o.name like ${board} || '/%'
                   and not exists (select 1 from public.boards b where b.id = ${board || null}::uuid)))
@@ -64,7 +67,7 @@ Deno.serve(async (req) => {
       select (select count(*)::int from storage.objects where bucket_id = 'uploads') as files,
              (select coalesce(sum((metadata ->> 'size')::bigint), 0)::float8 from storage.objects where bucket_id = 'uploads') as bytes,
              (select count(*)::int from public.boards) as boards`;
-    return json({ removed, ...usage });
+    return json({ removed, sweep: SWEEP, ...usage });
   } catch (e) {
     console.error(e);
     return json({ error: '정리하지 못했어요.' }, 500);
