@@ -39,7 +39,7 @@ export function dashboardPanels({ name, email, signedIn, drive, layouts, esc }) 
       <div class="lesson-hero">
         <div id="lesson-screen"></div>
         <div class="lesson-list">
-          <h2>Padlet 기본 사항</h2>
+          <h2>우리 보드 기본 사항</h2>
           ${['시작하기', '보드 맞춤 설정하기', '다양한 콘텐츠 게시하기', '게시물 정리하기', '공유하기', '슬라이드쇼 발표하기'].map((text,i) => `<button data-lesson="${i}">${icon('play')}${text}</button>`).join('')}
         </div>
       </div>
@@ -132,7 +132,7 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
       card.querySelector('.library-menu').innerHTML = view === 'trash'
         ? action('restore','복원하기','refresh') + `<button data-act="forget-board" data-slug="${esc(b.slug)}">${icon('trash')}이 기기 목록에서 지우기</button>`
         : `${action('bookmark',starred ? '북마크 제거' : '북마크 추가','heart')}
-          ${action('copy','Padlet에 링크 복사','link')}
+          ${action('copy','보드 링크 복사','link')}
           <a href="#/b/${esc(b.slug)}?present">${icon('play')}슬라이드쇼 열기</a>
           ${folders().length || lib.spaces.length ? action('organize','폴더 · 업무공간 정리','folder') : ''}
           ${view === 'recent' ? action('hide','최근 항목에서 제거','eye-off') : ''}
@@ -141,8 +141,8 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
     const empty = find('#library-empty');
     empty.hidden = shown.length > 0 || showNew;
     if (!empty.hidden) {
-      const msg = query ? '검색 결과가 없습니다.' : view === 'trash' ? '아직 휴지통에 버린 Padlet이 없습니다.'
-        : folder ? '아직 이 폴더에 보드가 없습니다.' : '아직 좋아한 Padlet이 없습니다.';
+      const msg = query ? '검색 결과가 없습니다.' : view === 'trash' ? '아직 휴지통에 버린 보드가 없습니다.'
+        : folder ? '아직 이 폴더에 보드가 없습니다.' : '아직 좋아한 보드가 없습니다.';
       empty.innerHTML = `<img src="assets/quiet.svg" class="quiet-art" alt=""><strong>${msg}</strong>
         ${view !== 'trash' && !query ? '<p>최근 보드의 ⋮ 메뉴에서 추가하세요.</p><button data-home="recent">최근 보기</button>' : ''}`;
     }

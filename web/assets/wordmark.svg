@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 32" fill="white" fill-rule="evenodd">
-  <path d="M1 1h12c15 0 15 21 0 21H7v9H1zm6 5v11h6c7 0 7-11 0-11z"/>
-  <path d="M25 20C25 9 36 5 42 11V9h6v22h-6v-2c-6 6-17 2-17-9zm6 0c0 9 11 9 11 0s-11-9-11 0z"/>
-  <path d="M51 20C51 9 62 5 68 11V1h6v30h-6v-2c-6 6-17 2-17-9zm6 0c0 9 11 9 11 0s-11-9-11 0z"/>
-  <path d="M78 1h6v30h-6z"/>
-  <path d="M108 22H93c1 5 7 6 10 2l5 2c-4 9-21 7-21-6 0-16 24-16 21 2zm-15-4h10c0-6-10-6-10 0z"/>
-  <path d="M112 2h6v7h5v5h-5v10q0 3 5 2v5q-11 2-11-6V14h-3V9h3z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 32" fill="none" stroke="white" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+  <title>우리 보드</title>
+  <ellipse cx="14" cy="8.25" rx="9.25" ry="5.25"/>
+  <path d="M2.5 20H26M14 20v9.5"/>
+  <path d="M33 5h13v10.5H33V26h15M55 3v26.5"/>
+  <path d="M70 3v12h18V3M70 9h18M79 21v6.5M67 27.5h24"/>
+  <path d="M120 4.5h-20V18h20M98 27.5h23.5"/>
 </svg>

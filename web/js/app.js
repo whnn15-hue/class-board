@@ -403,7 +403,7 @@ function renderHome() {
     <div class="home">
       <nav class="home-top" aria-label="화면 선택">
         <div class="logo">
-          <a href="#/" aria-label="우리 보드 홈" data-home="recent"><img src="assets/board.svg" width="23" height="21" alt="Padlet"></a>
+          <a href="#/" aria-label="우리 보드 홈" data-home="recent"><img src="assets/board.svg" width="23" height="21" alt="우리 보드"></a>
           <button popovertarget="work-menu"><span id="workspace-name">개인</span><svg class="ui-icon" aria-hidden="true" viewBox="0 0 16 16"><path d="m3 5 5 5 5-5"/></svg></button>
         </div>
         <label><input class="sr" type="radio" name="view" id="home-recent" ${mine.length ? 'checked' : ''}>홈</label>
@@ -425,7 +425,7 @@ function renderHome() {
       <aside class="home-side">
         <p><b>안녕하세요${userName() ? ' ' + esc(userName()) + ' 님' : ''}</b><br>즐거운 ${new Date().toLocaleDateString('ko-KR', { weekday: 'long' })}입니다!</p>
         <div class="library-side">
-          <div class="library-search"><svg class="ui-icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" aria-label="Padlet 검색" placeholder="Padlet 검색"></div>
+          <div class="library-search"><svg class="ui-icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" aria-label="보드 검색" placeholder="보드 검색"></div>
           <div id="library-tabs"></div>
         </div>
         <div class="create-side">
@@ -450,7 +450,7 @@ function renderHome() {
           <div id="library-note"></div>
           <div class="board-list">
             <label class="board-item new-item" for="home-create">
-              <span class="bi-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="bi-title">Padlet 만들기</span>
+              <span class="bi-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="bi-title">보드 만들기</span>
             </label>
             ${mine.map((b) => `
               <div class="recent-board" data-slug="${esc(b.slug)}">
@@ -470,7 +470,7 @@ function renderHome() {
 
         <div id="library-empty" hidden></div>
         <section class="create-view">
-          <h1>Padlet 만들기<label class="import-link" for="home-import"><svg class="ui-icon" aria-hidden="true"><use href="#i-folder"/></svg> 보관함에서 가져오기</label></h1>
+          <h1>보드 만들기<label class="import-link" for="home-import"><svg class="ui-icon" aria-hidden="true"><use href="#i-folder"/></svg> 보관함에서 가져오기</label></h1>
           <h2>콘텐츠를 수집하고 정리할 수 있는 보드를 만드세요</h2>
           <div class="layout-grid">
             ${['wall', 'columns', 'table', 'timeline', 'map', 'canvas', 'grid', 'stream', 'rows'].map((k) => `
@@ -834,7 +834,7 @@ function render() {
   const scheduled = [...S.posts.values()].filter((p) => p.approved && isScheduled(p)).length;
   const searchOpen = S.query || $('.bh-search input') === document.activeElement;
   $('.board-head').innerHTML = `
-    <a href="#/" class="board-home" title="처음으로" aria-label="우리 보드 홈"><img src="assets/${canvas ? 'board' : 'wordmark'}.svg" alt="Padlet"></a>
+    <a href="#/" class="board-home" title="처음으로" aria-label="우리 보드 홈"><img src="assets/${canvas ? 'board' : 'wordmark'}.svg" alt="우리 보드"></a>
     <div class="bh-text" data-wallpaper="${esc(st.background)}">
       <div class="bh-status">
         <span class="bh-icon">${esc(b.icon)}</span>
@@ -3661,7 +3661,7 @@ function drawSlide() {
   el.dataset.post = p.id;
   const top = `<div class="ss-top"><span class="ss-qr" aria-label="보드 참여 QR 코드">${qrSvg(boardUrl())}</span><span class="ss-board">${esc(S.board.icon)} ${esc(S.board.title)}${sec ? ' · ' + esc(sec) : ''}</span><span class="spacer"></span>
       <details class="ss-cover">
-        <summary><span>표지</span><span><img src="assets/wordmark.svg" width="36" alt="Padlet"> <span class="sr">표지 닫기</span></span></summary>
+        <summary><span>표지</span><span><img src="assets/wordmark.svg" width="36" alt="우리 보드"> <span class="sr">표지 닫기</span></span></summary>
         <div class="ss-heading">
           <span>${esc(LAYOUTS[S.board.layout]?.name || '우리 보드')}</span>
           <h2>${esc(S.board.title)}</h2>

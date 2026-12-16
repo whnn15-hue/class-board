@@ -1,13 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 42">
-  <g stroke="#261e21" stroke-width="2.25" stroke-linejoin="round">
-    <path fill="#1599e3" d="M2 9 24 20 15 34Z"/>
-    <path fill="#24b7b3" d="m2 9 12 16 11 1z"/>
-    <path fill="#6ecf35" d="M12 24 23 2l7 24z"/>
-    <path fill="#38b246" d="M12 24 23 2l-5 23z" stroke="none"/>
-    <path fill="#ffe355" d="m23 2 12 23-12 5z"/>
-    <path fill="#f3536e" d="m25 33 9-18 7-2 5 5-6-1-11 21z"/>
-    <path fill="#f18432" d="m23 25 13-5-7 18-6-2z"/>
-    <path fill="#a876dc" d="m12 24 11 1v11l-6 2z"/>
-    <path fill="#ee69ab" d="m17 38 6-8 6 8-6-2z" stroke-width="1.5"/>
+  <title>우리 보드</title>
+  <g stroke="#261e21" stroke-width="3" stroke-linejoin="round">
+    <path fill="#1599e3" d="M18 2h21a7 7 0 0 1 7 7v17a7 7 0 0 1-7 7h-7L11 13V9a7 7 0 0 1 7-7Z"/>
+    <path fill="#ffe355" d="M9 8h22a7 7 0 0 1 7 7v12a7 7 0 0 1-7 7H18l-9 6v-6a7 7 0 0 1-7-7V15a7 7 0 0 1 7-7Z"/>
+    <path fill="none" stroke-linecap="round" d="M14 17v2m12-2v2m-11 6q5 5 10 0"/>
   </g>
 </svg>
