@@ -1500,11 +1500,17 @@ function menu(anchor, items) {
   document.querySelectorAll('.menu').forEach((m) => m.remove());
   const el = document.createElement('div');
   el.className = 'menu';
-  el.innerHTML = items
+  const buttons = items
     .map((it, i) =>
       it === '-' ? '<hr>' : it.label ? `<div class="menu-label">${esc(it.label)}</div>` : `<button data-i="${i}" class="${it.danger ? 'danger' : ''}">${it.text}</button>`
     )
     .join('');
+  el.innerHTML = anchor.dataset.act === 'board-menu'
+    ? `<details class="board-options" open>
+        <summary aria-label="추가 옵션 닫기"><svg class="ui-icon" aria-hidden="true"><use href="#i-close"/></svg>추가 옵션</summary>
+        <div class="option-list">${buttons}</div>
+      </details>`
+    : buttons;
   document.body.appendChild(el);
   const r = anchor.getBoundingClientRect();
   const w = el.offsetWidth;
@@ -2852,17 +2858,17 @@ async function deletePost(p) {
 
 function boardMenu(anchor) {
   const items = [
-    { text: '🔗 공유 · QR 코드', run: shareModal },
-    { text: '📥 엑셀(CSV)로 내보내기', run: exportCsv },
-    { text: '🖨️ 인쇄 · PDF로 저장', run: () => window.print() },
-    { text: '🔄 새로 고침', run: () => resync().then(() => toast('최신 내용으로 바꿨어요.')) },
+    { text: '<svg class="ui-icon quick" aria-hidden="true"><use href="#i-share"/></svg>공유<span class="sr"> · QR 코드</span>', run: shareModal },
+    { text: '<svg class="ui-icon quick" aria-hidden="true"><use href="#i-download"/></svg>엑셀<span class="sr">(CSV)로 내보내기</span>', run: exportCsv },
+    { text: '<svg class="ui-icon quick" aria-hidden="true"><use href="#i-print"/></svg>인쇄<span class="sr"> · PDF로 저장</span>', run: () => window.print() },
+    { text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-refresh"/></svg>새로 고침', run: () => resync().then(() => toast('최신 내용으로 바꿨어요.')) },
   ];
-  items.splice(1, 0, { text: '▶️ 슬라이드쇼', run: slideshow });
+  items.splice(1, 0, { text: '<svg class="ui-icon quick" aria-hidden="true"><use href="#i-play"/></svg>슬라이드쇼', run: slideshow });
   if (isAdmin()) {
-    items.push('-', { text: '⚙️ 보드 설정', run: settingsModal });
-    items.push({ text: '📑 보드 복제 (리메이크)', run: remakeModal });
-    items.push({ text: '🗄️ 보관하기 (드라이브 · 내 컴퓨터)', run: () => archiveModal() });
-    items.push({ text: '🗑️ 보드 지우기', danger: true, run: deleteBoard });
+    items.push('-', { text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-settings"/></svg>보드 설정', run: settingsModal });
+    items.push({ text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-copy"/></svg>보드 복제 (리메이크)', run: remakeModal });
+    items.push({ text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-archive"/></svg>보관하기 (드라이브 · 내 컴퓨터)', run: () => archiveModal() });
+    items.push({ text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-trash"/></svg>보드 지우기', danger: true, run: deleteBoard });
   }
   menu(anchor, items);
 }
