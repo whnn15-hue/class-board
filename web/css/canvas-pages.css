@@ -56,7 +56,7 @@
 .cpg-paper [aria-pressed=true] span { outline: 2px solid #613904; outline-offset: 1px; }
 .cpg-paper button:hover span { border-color: #613904; }
 
-@media (max-width: 760px), (max-height: 420px) {
+@media (max-width: 760px) and (orientation: portrait), (max-width: 760px) and (min-height: 581px), (max-width: 519px) {
   .canvas-pages {
     position: relative; top: auto; width: 100%; min-width: 0; height: 62px; max-height: none;
     transform: none; flex-direction: row; align-items: center;
@@ -65,8 +65,13 @@
   .cpg-list { display: flex; gap: 2px; }
   .canvas-pages .cpg-add, .cpg-list { border-radius: 10px; }
   .cpg-item { flex: none; }
+}
+@media (max-width: 760px), (pointer: coarse) {
   .canvas-pages .cpg-more { width: 29px; height: 24px; }
   .cpg-dialog { width: 245px; font-size: 14px; }
   .cpg-menu button { min-height: 42px; }
+}
+@media (min-width: 520px) and (orientation: landscape) and (max-height: 580px) {
+  .canvas-pages { left: env(safe-area-inset-left); max-height: calc(100dvh - 64px); }
 }
 @media print { .canvas-pages { display: none; } }

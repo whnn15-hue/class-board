@@ -14,15 +14,14 @@
 .home .home-top .home-gear { margin-inline: 0; }
 .home .home-side button { background: none; border: none; text-align: left; width: 100%; }
 .home-side .library-side, .home-side .create-side, .home-side .gallery-side, .home-side .manage-side,
-.home-lessons, .home-arcade, #library-empty { display: none; }
+.home-lessons, #library-empty { display: none; }
 .home:has(:is(#home-recent,#home-import):checked) .library-side,
 .home:has(#home-create:checked) .create-side,
 .home:has(#home-gallery:checked) .gallery-side,
-.home:has(:is(#home-teacher,#home-learn,#home-arcade):checked) .manage-side,
-.home:has(#home-learn:checked) .home-lessons,
-.home:has(#home-arcade:checked) .home-arcade { display: block; }
-.home:has(:is(#home-arcade,#home-learn):checked) .home-content { display: none; }
-.home-lessons, .home-arcade { grid-column: 2; grid-row: 2; padding-top: 6px; }
+.home:has(:is(#home-teacher,#home-learn):checked) .manage-side,
+.home:has(#home-learn:checked) .home-lessons { display: block; }
+.home:has(#home-learn:checked) .home-content { display: none; }
+.home-lessons { grid-column: 2; grid-row: 2; padding-top: 6px; }
 .home .library-search { position: relative; margin-bottom: 12px; }
 .library-search svg { position: absolute; top: 4px; left: 8px; color: var(--ink-2); }
 .home .library-search input { height: 26px; border: none; border-radius: 9px; background: var(--surface); padding: 0 9px 0 31px; font-size: 12px; }
@@ -84,11 +83,11 @@
 .home:has(#home-import:checked),
 .home:has(#home-recent:checked):has(#library-empty:not([hidden])) { background: url(../assets/hills.svg) repeat-x bottom; padding-bottom: 95px; }
 .lesson-hero { display: grid; grid-template-columns: 2.3fr 1fr; gap: 24px; margin-bottom: 24px; }
-#lesson-screen, #layout-quiz { background: #f3edff; padding: 24px; text-align: center; border-radius: 18px; }
+#lesson-screen { background: #f3edff; padding: 24px; text-align: center; border-radius: 18px; }
 #lesson-screen img { display: block; width: min(340px,100%); margin: auto; }
 #lesson-screen strong { font-size: 22px; }
 #lesson-screen p { font-size: 14px; line-height: 1.7; word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
-.lesson-list button, .lesson-cards button, #lesson-screen button, #layout-quiz button {
+.lesson-list button, .lesson-cards button, #lesson-screen button {
   display: flex; align-items: center; gap: 12px; background: white; border: none; padding: 13px; border-radius: 12px;
 }
 #lesson-screen button { margin: auto; }
@@ -97,28 +96,95 @@
 .lesson-cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(170px,1fr)); gap: 13px; }
 .lesson-cards button { flex-direction: column; background: #f7ecff; }
 .lesson-cards img { width: 48px; }
-#layout-quiz button { display: inline-flex; margin: 6px; }
-.home :is(.lesson-cards,.lesson-list,#lesson-screen,#layout-quiz) button:hover { background: #e8d7ff; }
-@media(max-width:760px) {
-  .home .home-top { gap: 1px; }
-  .home .home-top > :is(label,button:not(.btn,.user-chip)) { padding: 10px 3px; font-size: 12px; }
-  .home .home-top > button.dashboard-profile { order: 0; flex: none; padding: 3px 7px; }
-  .home .home-top > label.home-gear { display: inline-flex; order: 0; flex: none; padding: 6px; }
-  .home .home-top > label::before, .home .home-top > button::before { display: none; }
+.home :is(.lesson-cards,.lesson-list,#lesson-screen) button:hover { background: #e8d7ff; }
+@media (max-width: 760px) {
+  /* 첫 줄은 계정, 두 번째 줄은 화면 선택에 사용해요. */
+  .home { padding-bottom: max(14px,env(safe-area-inset-bottom)); }
+  .home .home-top { gap: 0; padding: 4px 0 6px; }
+  .home .demo-banner summary { display: flex; align-items: center; min-height: 42px; }
+  .home .logo { padding: 0; gap: 0; }
+  .home .logo :is(a,button), .home .home-top > :is(label,button) {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 42px;
+  }
+  .home .logo button { font-size: 13px; }
+  .home .logo button span { max-width: clamp(32px, 100vw - 300px, 105px); }
+  .home .home-top > :is(label,button:not(.btn,.user-chip)) {
+    padding: 6px 4px; font-size: clamp(12px, 3.7vw, 14px); white-space: nowrap;
+  }
+  .home .home-top > :is(button.dashboard-profile, label.home-gear) {
+    order: 0; flex: none; padding: 0; background: transparent;
+  }
+  .home .home-gear .ui-icon { background: #ebecf0; width: 30px; height: 30px; padding: 6px; border-radius: 10px; }
+  .home .dashboard-profile .ava { width: 26px; height: 26px; border-radius: 8px; font-size: 13px; }
+  .home .home-top > :is(label,button)::before { top: 50%; left: -2px; transform: translateY(-50%); }
+
+  .home .home-side { position: relative; margin-bottom: 0; }
   .home .home-side > div { width: 100%; }
-  .home .home-side :is(.create-side,.manage-side,.gallery-side) { display: none; }
-  .home:has(#home-teacher:checked) .manage-side { display: flex; gap: 5px; }
-  .home:has(#home-gallery:checked) .gallery-side { display: block; }
-  .home .gallery-side label, .home .gallery-side .side-caption { display: none; }
-  .home .library-search input { height: 34px; font-size: 16px; }
-  .library-search svg { top: 7px; }
-  #library-tabs { display: flex; overflow-x: auto; padding: 3px; gap: 5px; }
-  .home #library-tabs button { width: auto; min-height: 40px; flex: none; white-space: nowrap; gap: 4px; font-size: 13px; background: var(--surface); margin: 0; }
-  #library-tabs button::before, #library-tabs .side-caption { display: none; }
+  .home:has(#home-create:checked) .create-side { display: none; }
+  .home:has(:is(#home-teacher,#home-learn):checked) .manage-side { display: flex; gap: 8px; }
+  .home .manage-side label { min-height: 42px; }
+
+  /* 데스크톱의 사이드바를 검색창 아래에서 가로로 넘길 수 있어요. */
+  .home .library-search { margin-bottom: 8px; }
+  .home .library-search input { height: 40px; padding-left: 36px; border-radius: 11px; font-size: 16px; }
+  .library-search svg { width: 18px; height: 18px; top: 11px; left: 10px; pointer-events: none; }
+  #library-tabs, .home:has(#home-gallery:checked) .gallery-side {
+    display: flex; overflow-x: auto; gap: 3px; padding-bottom: 6px; scroll-padding-inline: 6px;
+  }
+  .home:has(#home-gallery:checked) .gallery-side { padding-top: 48px; }
+  .home .gallery-side .library-search { position: absolute; inset: 0 0 auto; }
+  .home #library-tabs button, .home .gallery-side label {
+    width: auto; min-height: 42px; flex: none; white-space: nowrap; gap: 6px;
+    padding: 8px; font-size: 14px; margin: 0; background: none;
+  }
+  #library-tabs .ui-icon, .gallery-side input[type=checkbox] { width: 17px; height: 17px; margin: 0; }
+  .home #library-tabs [aria-current=true], .home .gallery-side label:has(:checked),
+  .home:has(#home-import:checked) #library-tabs [data-home=import] { background: var(--surface); }
+  .home #library-tabs button:focus-visible, .home .gallery-side label:has(:focus-visible) { outline-offset: -3px; }
+  #library-tabs button::before, #library-tabs .side-caption, .home .gallery-side .side-caption { display: none; }
+  .home h1 { font-weight: 700; letter-spacing: -.035em; }
+  .home h2 { font-weight: 650; line-height: 20px; word-break: keep-all; overflow-wrap: anywhere; }
+  .home h1 small button { min-width: 40px; min-height: 40px; font-size: 13px; padding: 6px; }
+  .home .recent-view h1 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .home .recent-view h1 small { flex: none; line-height: 1; }
+  .home .recent-board > button { margin-top: 49%; right: -4px; width: 40px; height: 40px; }
+  .recent-board > button .ui-icon { width: 19px; height: 19px; }
+  .recent-view .bi-title { font-size: 14px; margin-right: 32px; font-weight: 650; line-height: 19px; }
+  .recent-view .bi-sub { font-size: 12px; line-height: 17px; }
+  .recent-view .bi-text { min-height: 68px; }
+  .library-menu { font-size: 14px; }
+  .library-menu :is(button,a) { min-height: 40px; }
+  #profile-menu, #work-menu { max-height: calc(100dvh - 56px); }
   #profile-menu { top: 46px; right: 14px; }
-  .lesson-hero { grid-template-columns: 1fr; }
-  .home-lessons, .home-arcade { margin-top: 10px; }
-  .home .home-foot a { white-space: nowrap; }
+  #join-pop input, #join-pop .btn { min-height: 42px; font-size: 16px; }
+
+  .home .layout-grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px 10px; }
+  .home .layout-grid h2 { margin: 10px 0 0; }
+  .layout-thumb { border-radius: 11px; padding: 4px; }
+  .layout-thumb svg { border-radius: 7px; }
+  .layout-grid button > span:nth-child(2) { font-size: 13px; line-height: 18px; padding: 7px 3px 2px; }
+  .home .template-view h2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 6px; }
+  .home .template-view h2 label { display: inline-flex; align-items: center; min-height: 40px; flex: none; font-size: 13px; }
+  .home .template-grid { grid-template-columns: repeat(auto-fit,minmax(138px,1fr)); gap: 10px; }
+  .template-card { gap: 7px; }
+  .tc-icon { width: 40px; height: 40px; }
+  .home .template-card b { font-size: 13px; word-break: keep-all; overflow-wrap: anywhere; }
+  .home:has(#home-gallery:checked) .template-card { padding: 0; }
+  .home:has(#home-gallery:checked) .template-card b { padding: 8px 5px; font-size: 14px; }
+
+  .lesson-hero { grid-template-columns: minmax(0,1fr); gap: 18px; }
+  .home-lessons { padding-block: 6px 24px; }
+  #lesson-screen { padding: 18px; }
+  #lesson-screen img { width: min(68%, 270px); margin-bottom: 12px; }
+  #lesson-screen strong { font-size: 19px; }
+  #lesson-screen p { margin-block: 8px 14px; }
+  .lesson-list button { padding-inline: 0; }
+  .lesson-cards { grid-template-columns: repeat(auto-fit,minmax(136px,1fr)); gap: 10px; }
+  .lesson-cards button { align-items: flex-start; gap: 6px; font-size: 14px; font-weight: 650; text-align: left; }
+  .lesson-cards button:nth-child(3n+2) { background: #e4f8f3; }
+  .lesson-cards button:nth-child(3n+3) { background: #fff1de; }
+  .lesson-cards small { font-size: 12px; font-weight: 400; line-height: 1.4; word-break: keep-all; text-wrap: pretty; }
+  .lesson-cards img { width: 32px; align-self: flex-end; order: 1; margin-top: auto; }
 }
 /* 대시보드의 탐색 영역과 카드 */
 .home .new-item .bi-icon {
@@ -193,7 +259,7 @@
 }
 @media (min-width: 1800px) {
   .home h2 { line-height: 24px; }
-  .home .layout-grid button, .home .template-card b, .home .import-link, .home .template-view h2 label,
+  .home .layout-grid button, .home .template-card b, .home .template-view h2 label,
   .home .lesson-list button, .home .lesson-cards small, .home .library-search input { font-size: 16px; }
   .home .layout-grid button > span:nth-child(2), .home .recent-view .bi-title { line-height: 21px; }
   .home .lesson-cards button { font-size: 18px; }

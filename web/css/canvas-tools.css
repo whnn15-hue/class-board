@@ -37,7 +37,7 @@
   border-radius: 11px 0 0 11px;
   border-right: 0;
 }
-@media (min-width: 761px) {
+@media (min-width: 761px) and (min-height: 581px) {
   .board-page:not(.dark) .sb-t-group { background: #ffffff61; }
 }
 .sb-tools button {
@@ -53,7 +53,7 @@
   color: inherit;
   font: inherit;
 }
-.sb-tools button:hover { background: #562c1020; }
+@media (hover:hover) { .sb-tools button:hover { background: #562c1020; } }
 .sb-t-group button[aria-pressed=true] { background: var(--sb-dark); color: white; }
 .sb-tools button:focus-visible { outline-offset: 0; }
 .sb-tools .sb-glyph {
@@ -211,26 +211,22 @@ img.sb-art { object-fit: contain; }
 .sb-edit-text input[type=color] { background: transparent; border: 0; padding: 0; width: 28px; }
 .sb-edit-text footer { justify-content: flex-end; }
 
-@media (max-width: 760px) {
+@media (max-width: 760px), (max-height: 580px) {
   .sb-tools {
-    inset: auto 0 calc(env(safe-area-inset-bottom) + 7px);
-    width: max-content;
-    max-width: calc(100vw - 12px);
-    margin: auto;
-    --sb-pane: #fff8edef;
-    --sb-pop-bottom: calc(60px + env(safe-area-inset-bottom));
+    inset: calc(50% + 37px - env(safe-area-inset-bottom) / 2) env(safe-area-inset-right) auto auto;
+    --sb-pane: #fff8eded;
+    --sb-touch: clamp(32px, calc((100dvh - 126px - env(safe-area-inset-bottom)) / 12), 42px);
   }
   .board-page .sb-scale button { min-width: 36px; min-height: 36px; }
-  .sb-t-stack { transform: none; max-height: none; flex-direction: row; gap: 3px; }
-  .sb-t-group { flex-direction: row; gap: 1px; padding: 4px; border-radius: 13px; }
-  .sb-t-group button { width: 38px; height: 38px; }
+  .sb-t-stack { max-height: calc(100dvh - 88px - env(safe-area-inset-bottom)); }
+  .sb-t-group { gap: 1px; padding: 4px; }
+  .sb-t-group button { width: var(--sb-touch); height: var(--sb-touch); }
   .sb-tools .sb-t-pop {
     top: auto !important;
-    bottom: var(--sb-pop-bottom);
-    inset-inline: 0;
-    margin-inline: auto;
-    max-height: calc(100dvh - var(--sb-pop-bottom) - 16px);
-    width: min(332px,calc(100vw - 20px));
+    bottom: calc(9px + env(safe-area-inset-bottom));
+    right: calc(58px + env(safe-area-inset-right));
+    max-height: calc(100dvh - 96px - env(safe-area-inset-bottom));
+    width: min(332px, calc(100vw - 65px));
   }
   .sb-t-pop:not([hidden],[data-for=sticker]) { display: flex; flex-wrap: wrap; justify-content: space-evenly; gap: 7px; }
   .sb-t-grid { gap: 4px; grid-template-columns: repeat(3,1fr); }
@@ -248,24 +244,23 @@ img.sb-art { object-fit: contain; }
   .sb-sticker-list button { height: 41px; }
   .sb-sticker-search input[type=search] { font-size: 16px; }
 }
-/* 세로 화면에서 도구가 많은 경우 이동·포인터를 왼쪽에, 편집 도구를 두 줄에 배치합니다. */
-@media (max-width: 510px) and (orientation: portrait) {
-  .board-page:has(.layout-canvas-wrap) .board-body:has(.sb-tools) {
-    padding-bottom: calc(110px + env(safe-area-inset-bottom));
+/* 가로로 돌려도 도구함이 작업판을 가리지 않게 오른쪽에 두 열로 놓아요. */
+@media (min-width: 520px) and (orientation: landscape) and (max-height: 580px) {
+  .sb-tools {
+    top: calc(50% + 21px - env(safe-area-inset-bottom) / 2);
+    --sb-touch: clamp(31px, calc((100dvh - 92px - env(safe-area-inset-bottom)) / 6), 38px);
   }
-  .sb-tools:has(.sb-t-group + .sb-t-group > :nth-child(6)) {
-    width: min(390px, 100vw - 12px);
-    --sb-pop-bottom: calc(110px + env(safe-area-inset-bottom));
+  .sb-t-stack {
+    gap: 5px; max-height: calc(100dvh - 58px - env(safe-area-inset-bottom));
   }
-  .sb-t-stack:has(.sb-t-group + .sb-t-group > :nth-child(6)) {
-    display: grid; grid-template-columns: 1fr 5fr;
+  .sb-t-group {
+    display: grid; grid-template-columns: repeat(2, 1fr); justify-items: center;
   }
-  .sb-t-group:has(+ .sb-t-group > :nth-child(6)) {
-    flex-direction: column; justify-content: center;
+  .sb-t-group .sb-glyph { width: 18px; height: 18px; }
+  .sb-tools .sb-t-pop {
+    top: 50% !important; bottom: auto; transform: translateY(-50%);
+    right: calc(94px + env(safe-area-inset-right));
+    max-height: calc(100dvh - 20px);
   }
-  .sb-t-group + .sb-t-group:has(> :nth-child(6)) {
-    display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); justify-items: center;
-  }
-  .sb-t-group button { width: min(42px, 12.5vw); height: 42px; }
 }
 @media print { .sb-tools,.sb-draft { display: none; } }

@@ -29,7 +29,6 @@ export function dashboardPanels({ name, email, signedIn, drive, layouts, esc }) 
       <button data-library="space">새 업무공간 만들기</button>
       ${tab('teacher', '설정 · 선생님 코드', 'settings')}
       ${drive ? '<button data-act="drive-list">' + icon('folder') + 'Drive</button>' : ''}
-      ${tab('import', '가져오기', 'archive')}
       ${signedIn ? '<button data-act="user-menu">' + icon('smile') + '내 프로필 · 로그아웃</button>' : ''}
       ${tab('learn', '도움말', 'chat')}
       <a href="privacy.html">${icon('link')}개인정보 처리방침</a>
@@ -47,13 +46,23 @@ export function dashboardPanels({ name, email, signedIn, drive, layouts, esc }) 
       <div class="lesson-cards">
         ${Object.entries(layouts).map(([key,v]) => `<button data-act="new-board" data-layout="${key}"><img src="assets/board.svg" alt="">${esc(v.name)}<small>${esc(v.desc)}</small></button>`).join('')}
       </div>
-    </div>
-    <div class="home-arcade">
-      <h1>아케이드</h1><div id="layout-quiz"></div>
     </div>`;
 }
 
-export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText, randomHex, layouts}) {
+// 전체 목록의 제목과 배경을 우선하고, 같은 보드의 열람 시간과 표지는 유지해요.
+export function mergeTeacherBoards(recent, managed) {
+  const bySlug = new Map(recent.map(board => [board.slug, board]));
+  for (const board of managed) {
+    const prev = bySlug.get(board.slug);
+    bySlug.set(board.slug, {
+      ...prev, ...board, admin: true,
+      at: board.at || prev?.at || Date.parse(board.updated_at || board.created_at) || 0,
+    });
+  }
+  return [...bySlug.values()];
+}
+
+export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText, randomHex, recentBoardHtml}) {
   const find = (sel) => root.querySelector(sel);
   const all = (sel) => [...root.querySelectorAll(sel)];
   const key = 'cb-library-' + mode;
@@ -63,7 +72,15 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
     catch { toast('브라우저에 저장할 공간이 부족해요.', true); }
   };
   const meta = (slug) => lib.items['b-' + slug] ??= {space: '', folders: []};
-  const cards = new Map(all('.recent-board').map(el => [el.dataset.slug, el]));
+  const cards = new Map();
+  function drawCards() {
+    const list = find('.recent-view .board-list');
+    cards.forEach(card => card.remove());
+    cards.clear();
+    list.insertAdjacentHTML('beforeend', boards.map(recentBoardHtml).join(''));
+    for (const card of all('.recent-board')) cards.set(card.dataset.slug, card);
+  }
+  drawCards();
   const search = find('.library-search input');
   let view = 'recent';
   let sort = 'date';
@@ -104,12 +121,16 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
       ? '<p class="muted">이 브라우저의 목록에서만 숨긴 보드예요. 공유 링크와 원본은 유지돼요.</p>'
       : folder ? '<button data-library="rename">이름 바꾸기</button><button data-library="remove-folder">폴더 삭제</button>' : '';
     all('#library-tabs [data-home]').forEach(b => b.setAttribute('aria-current', String(b.dataset.home === view && find('#home-recent').checked)));
+    const tabs = find('#library-tabs');
+    if (tabs.scrollWidth > tabs.clientWidth) {
+      tabs.querySelector('[aria-current=true]')?.scrollIntoView({block: 'nearest', inline: 'nearest'});
+    }
     all('[data-sort]').forEach(b => b.setAttribute('aria-pressed', String(sort === b.dataset.sort)));
     find('[data-sort=date]').textContent = view === 'trash' ? '삭제 날짜' : '최근 조회';
     const showNew = !query && (view === 'recent' || view === 'mine');
     find('.new-item').hidden = !showNew;
     const shown = boards.filter(b => {
-      const item = meta(b.slug);
+      const item = lib.items['b-' + b.slug] || {space: '', folders: []};
       if (item.space !== lib.active || !b.title.toLocaleLowerCase().includes(query)) return false;
       if (view === 'trash') return item.trash;
       if (item.trash) return false;
@@ -258,17 +279,6 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
     find('#lesson-screen').innerHTML = `<img src="assets/quiet.svg" alt=""><strong>${list[i].textContent}</strong><p>${text[i]}</p>${tab('create','만들기','plus')}`;
   }
 
-  let round = 0;
-  let score = 0;
-  const choices = Object.values(layouts);
-  const quiz = [...choices].sort(() => Math.random() - .5);
-  function play() {
-    const current = quiz[round];
-    find('#layout-quiz').innerHTML = current
-      ? `<h2>레이아웃 맞히기 · ${round + 1} / ${quiz.length}</h2><p>${esc(current.desc)}</p>${choices.map((v,i) => `<button data-choice="${i}">${v.icon} ${v.name}</button>`).join('')}`
-      : `<h2>${quiz.length}문제 중 ${score}개를 맞혔어요!</h2><button data-choice="again">다시 하기</button>`;
-  }
-
   root.addEventListener('click', e => {
     const el = e.target.closest('button,a');
     if (!el) return;
@@ -304,27 +314,16 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
     } else if (['space','folder','rename'].includes(d.library)) askName(d.library);
     else if (d.library) cardAction(d.library, el.closest('.recent-board').dataset.slug);
     if ('lesson' in d) lesson(Number(d.lesson));
-    if ('choice' in d) {
-      if (d.choice === 'again') score = round = 0;
-      else {
-        const correct = quiz[round] === choices[Number(d.choice)];
-        if (correct) score++;
-        toast(correct ? '정답이에요!' : '정답은 ' + quiz[round].name + '예요.');
-        round++;
-      }
-      play();
-    }
   });
 
   // 데스크톱에서는 클릭한 카드 곁에, 작은 화면에서는 화면 안쪽에 메뉴를 둡니다.
-  for (const menu of all('.recent-board .library-menu')) {
-    menu.addEventListener('beforetoggle', e => {
-      if (e.newState !== 'open') return;
-      const r = menu.parentElement.getBoundingClientRect();
-      menu.style.left = Math.max(8, Math.min(r.right + 14, innerWidth - 194)) + 'px';
-      menu.style.top = Math.max(8, Math.min(r.top + r.width / 2, innerHeight - menu.children.length * 40 - 22)) + 'px';
-    });
-  }
+  root.addEventListener('beforetoggle', e => {
+    if (e.newState !== 'open' || !e.target.matches('.recent-board .library-menu')) return;
+    const menu = e.target;
+    const r = menu.parentElement.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(r.right + 14, innerWidth - 194)) + 'px';
+    menu.style.top = Math.max(8, Math.min(r.top + r.width / 2, innerHeight - menu.children.length * 40 - 22)) + 'px';
+  }, true);
   search.oninput = updateList;
   find('.gallery-side input').oninput = filterTemplates;
   root.addEventListener('change', e => {
@@ -335,5 +334,15 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
   updateTabs();
   updateList();
   lesson(0);
-  play();
+  // 인증된 목록은 현재 홈에만 합칩니다. 이 기기의 최근 60개와 별개로 유지합니다.
+  return function showTeacherBoards(list, signedInNow) {
+    if (signedInNow && lib.active) {
+      lib.active = '';
+      save();
+      updateTabs();
+    }
+    boards = mergeTeacherBoards(boards, list);
+    drawCards();
+    updateList();
+  };
 }
