@@ -1,0 +1,72 @@
+/* 카드 목록. 데스크톱에서는 1118×630 작업 영역을 50×28 축소판으로 표시해요. */
+.canvas-pages {
+  position: fixed; top: calc(50% + 21px); left: 0; transform: translateY(-50%); width: 59px;
+  display: flex; flex-direction: column; gap: 7px; z-index: 12; color: #40250d;
+  max-height: calc(100dvh - 122px); font: 11px/1.2 var(--font-sans);
+}
+.canvas-pages button { padding: 0; background: transparent; border: 0; color: inherit; }
+.canvas-pages button:focus-visible { outline-offset: -2px; outline: 2px solid #7041ba; box-shadow: inset 0 0 0 3px white; }
+.canvas-pages .cpg-add, .cpg-list { background: #ffffff61; border-radius: 0 10px 10px 0; backdrop-filter: blur(14px); }
+.dark .canvas-pages .cpg-add, .dark .cpg-list { background: #ffffffde; }
+.canvas-pages .cpg-add { height: 36px; flex: none; }
+.canvas-pages .cpg-add:hover { background: #ffffff9c; }
+.canvas-pages .cpg-add svg { width: 19px; height: 19px; stroke-width: 1.4; }
+.cpg-list { padding: 3px; overflow: auto; scrollbar-width: none; overscroll-behavior: contain; }
+.cpg-item { width: 53px; height: 50px; border-radius: 5px; position: relative; overflow: hidden; }
+.cpg-moving { opacity: .48; }
+.cpg-drop { outline: 2px solid #643696; outline-offset: -1px; }
+.cpg-item:hover { background: #ffffff73; }
+.cpg-item:has([aria-current=page]) { background: #53320f; color: white; font-weight: 700; }
+.cpg-preview { position: absolute; top: 2px; left: 1.5px; width: 50px; height: 28px; border-radius: 3px; pointer-events: none; overflow: hidden; }
+.cpg-sheet { width: 1118px; height: 630px; position: relative; transform: scale(.04472); transform-origin: top left; overflow: hidden; color: var(--ink); font-size: 16px; font-weight: 400; }
+.cpg-sheet, .cpg-sheet * { pointer-events: none !important; user-select: none; }
+.canvas-pages .cpg-select { position: absolute; inset: 0; padding: 31px 3px 2px; text-align: left; font-size: 10px; }
+.canvas-pages .cpg-more { position: absolute; bottom: 0; right: 0; width: 27px; height: 23px; display: grid; place-items: center; border-radius: 6px; }
+.cpg-more svg { width: 15px; height: 15px; transform: rotate(90deg); margin-top: 4px; }
+.cpg-more:hover { background: #0002; }
+
+/* 기본 dialog의 키보드 이동과 닫기 동작을 사용해요. */
+.cpg-dialog {
+  position: fixed; inset: auto; margin: 0; padding: 0; width: 196px; max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px); overflow: auto; scrollbar-width: thin; border: none; border-radius: 16px;
+  color: #262320; background: #ffffffde; backdrop-filter: blur(20px); font: 12px/1.4 var(--font-sans);
+  box-shadow: 0 2px 10px #48290514;
+}
+.cpg-dialog::backdrop { background: transparent; }
+.cpg-menu { padding-block: 3px; }
+.cpg-menu > div + div { border-top: 6px solid #27150814; }
+.cpg-menu button { display: flex; align-items: center; gap: 9px; min-height: 36px; width: 100%; padding: 4px 13px; text-align: left; }
+.cpg-menu button + button { border-top: 1px solid #2818081c; }
+.cpg-menu button:not(:disabled):hover, .cpg-dialog [data-dismiss]:hover { background: #2818080d; }
+.cpg-menu button:disabled { color: #76716d; cursor: default; }
+.cpg-menu button[data-option=delete]:enabled { color: #b51b33; }
+.cpg-menu .ui-icon { width: 13px; height: 13px; }
+.cpg-menu kbd { margin-left: auto; font: inherit; color: #675f5a; }
+.cpg-dialog:has(.cpg-form,.cpg-paper) { width: 265px; }
+.cpg-form, .cpg-paper { padding: 15px; }
+.cpg-form label, .cpg-paper header { font-size: 14px; font-weight: 700; }
+.cpg-form input { margin: 12px 0; width: 100%; font-size: 16px; }
+.cpg-form > div, .cpg-paper header { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.cpg-form button, .cpg-paper header button { border-radius: 9px; padding: 8px 12px; background: #341d0d10; }
+.cpg-form button.cpg-primary { background: #513110; color: white; }
+.cpg-paper header { justify-content: space-between; margin-bottom: 10px; }
+.cpg-paper header button { padding: 4px; }
+.cpg-paper > div { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px 6px; }
+.cpg-paper span { display: block; height: 42px; margin-bottom: 3px; border: 1px solid #0002; border-radius: 8px; }
+.cpg-paper [aria-pressed=true] span { outline: 2px solid #613904; outline-offset: 1px; }
+.cpg-paper button:hover span { border-color: #613904; }
+
+@media (max-width: 760px), (max-height: 420px) {
+  .canvas-pages {
+    position: relative; top: auto; width: 100%; min-width: 0; height: 62px; max-height: none;
+    transform: none; flex-direction: row; align-items: center;
+  }
+  .canvas-pages .cpg-add { width: 40px; height: 50px; }
+  .cpg-list { display: flex; gap: 2px; }
+  .canvas-pages .cpg-add, .cpg-list { border-radius: 10px; }
+  .cpg-item { flex: none; }
+  .canvas-pages .cpg-more { width: 29px; height: 24px; }
+  .cpg-dialog { width: 245px; font-size: 14px; }
+  .cpg-menu button { min-height: 42px; }
+}
+@media print { .canvas-pages { display: none; } }

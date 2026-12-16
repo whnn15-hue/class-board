@@ -1,0 +1,339 @@
+// 이 브라우저에서만 보이는 정리 정보입니다. 보드 접근 키와 서버 데이터는 저장하지 않습니다.
+function read(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
+}
+
+const bookmarkKey = (mode) => 'cb-bookmarks-' + mode;
+export function isBookmarked(slug, mode) {
+  return read(bookmarkKey(mode), []).includes(slug);
+}
+
+export function toggleBookmark(slug, mode) {
+  const key = bookmarkKey(mode);
+  const set = new Set(read(key, []));
+  if (set.has(slug)) set.delete(slug);
+  else set.add(slug);
+  localStorage.setItem(key, JSON.stringify([...set]));
+  return set.has(slug);
+}
+
+const icon = (name) => `<svg class="ui-icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const tab = (id, label, glyph) => `<button type="button" data-home="${id}">${icon(glyph)}${label}</button>`;
+
+export function dashboardPanels({ name, email, signedIn, drive, layouts, esc }) {
+  return `
+    <div popover class="library-menu" id="work-menu"></div>
+    <div popover class="library-menu" id="profile-menu">
+      <strong>${name || '우리 보드'}</strong>
+      <small>${email || '이 브라우저의 개인 공간'}</small>
+      <button data-library="space">새 업무공간 만들기</button>
+      ${tab('teacher', '설정 · 선생님 코드', 'settings')}
+      ${drive ? '<button data-act="drive-list">' + icon('folder') + 'Drive</button>' : ''}
+      ${tab('import', '가져오기', 'archive')}
+      ${signedIn ? '<button data-act="user-menu">' + icon('smile') + '내 프로필 · 로그아웃</button>' : ''}
+      ${tab('learn', '도움말', 'chat')}
+      <a href="privacy.html">${icon('link')}개인정보 처리방침</a>
+    </div>
+    <div class="home-lessons">
+      <h1>배우기</h1>
+      <div class="lesson-hero">
+        <div id="lesson-screen"></div>
+        <div class="lesson-list">
+          <h2>Padlet 기본 사항</h2>
+          ${['시작하기', '보드 맞춤 설정하기', '다양한 콘텐츠 게시하기', '게시물 정리하기', '공유하기', '슬라이드쇼 발표하기'].map((text,i) => `<button data-lesson="${i}">${icon('play')}${text}</button>`).join('')}
+        </div>
+      </div>
+      <h2>사용 사례</h2>
+      <div class="lesson-cards">
+        ${Object.entries(layouts).map(([key,v]) => `<button data-act="new-board" data-layout="${key}"><img src="assets/board.svg" alt="">${esc(v.name)}<small>${esc(v.desc)}</small></button>`).join('')}
+      </div>
+    </div>
+    <div class="home-arcade">
+      <h1>아케이드</h1><div id="layout-quiz"></div>
+    </div>`;
+}
+
+export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText, randomHex, layouts}) {
+  const find = (sel) => root.querySelector(sel);
+  const all = (sel) => [...root.querySelectorAll(sel)];
+  const key = 'cb-library-' + mode;
+  const lib = read(key, { spaces: [], folders: [], active: '', items: {} });
+  const save = () => {
+    try { localStorage.setItem(key, JSON.stringify(lib)); }
+    catch { toast('브라우저에 저장할 공간이 부족해요.', true); }
+  };
+  const meta = (slug) => lib.items['b-' + slug] ??= {space: '', folders: []};
+  const cards = new Map(all('.recent-board').map(el => [el.dataset.slug, el]));
+  const search = find('.library-search input');
+  let view = 'recent';
+  let sort = 'date';
+  const labels = {recent: '최근', mine: '내가 만든', trash: '휴지통', stars: '즐겨찾기'};
+  const spaceName = () => lib.spaces.find(s => s.id === lib.active)?.name || '개인';
+  const folders = () => lib.folders.filter(f => f.space === lib.active);
+
+  // 새 업무공간에서 처음 방문한 보드만 그곳에 더합니다.
+  if (lib.active) {
+    for (const b of boards) if (!Object.hasOwn(lib.items, 'b-' + b.slug)) meta(b.slug).space = lib.active;
+  }
+  boards.forEach(b => meta(b.slug));
+  save();
+
+  function updateTabs() {
+    find('#workspace-name').textContent = spaceName();
+    find('#work-menu').innerHTML = [{id:'', name:'개인'}, ...lib.spaces].map(s =>
+      `<button data-space="${esc(s.id)}">${icon('smile')}${esc(s.name)}${lib.active === s.id ? icon('check') : ''}</button>`
+    ).join('') + '<button data-library="space">' + icon('plus') + '새 업무공간 만들기</button>';
+    find('#library-tabs').innerHTML = `
+      ${tab('recent', labels.recent, 'clock')}
+      ${tab('mine', labels.mine, 'edit')}
+      ${tab('trash', labels.trash, 'trash')}
+      <div class="side-caption">북마크</div>
+      ${tab('stars', labels.stars, 'heart')}
+      ${tab('import', '가져오기', 'download')}
+      ${folders().map(f => tab(esc(f.id), esc(f.name), 'folder')).join('')}
+      <button class="new-folder" data-library="folder">${icon('folder')}새 폴더</button>`;
+  }
+
+  function updateList() {
+    const query = search.value.trim().toLocaleLowerCase();
+    const folder = folders().find(f => f.id === view);
+    const list = find('.recent-view .board-list');
+    const title = folder?.name || labels[view];
+    find('#list-title').textContent = title;
+    find('#library-note').innerHTML = view === 'trash'
+      ? '<p class="muted">이 브라우저의 목록에서만 숨긴 보드예요. 공유 링크와 원본은 유지돼요.</p>'
+      : folder ? '<button data-library="rename">이름 바꾸기</button><button data-library="remove-folder">폴더 삭제</button>' : '';
+    all('#library-tabs [data-home]').forEach(b => b.setAttribute('aria-current', String(b.dataset.home === view && find('#home-recent').checked)));
+    all('[data-sort]').forEach(b => b.setAttribute('aria-pressed', String(sort === b.dataset.sort)));
+    find('[data-sort=date]').textContent = view === 'trash' ? '삭제 날짜' : '최근 조회';
+    const showNew = !query && (view === 'recent' || view === 'mine');
+    find('.new-item').hidden = !showNew;
+    const shown = boards.filter(b => {
+      const item = meta(b.slug);
+      if (item.space !== lib.active || !b.title.toLocaleLowerCase().includes(query)) return false;
+      if (view === 'trash') return item.trash;
+      if (item.trash) return false;
+      if (folder) return item.folders.includes(folder.id);
+      if (view === 'mine') return b.admin;
+      if (view === 'stars') return isBookmarked(b.slug, mode);
+      return !item.hidden || b.at > item.hidden;
+    });
+    const date = b => view === 'trash' ? meta(b.slug).trash : b.at;
+    shown.sort((a,b) => sort === 'name' ? a.title.localeCompare(b.title, 'ko', {numeric:true}) : date(b) - date(a));
+    cards.forEach(card => card.hidden = true);
+    for (const b of shown) {
+      const card = cards.get(b.slug);
+      card.hidden = false;
+      list.append(card);
+      card.querySelector('.board-item').toggleAttribute('inert', view === 'trash');
+      const starred = isBookmarked(b.slug, mode);
+      card.classList.toggle('starred', starred);
+      const action = (id,text,glyph) => `<button data-library="${id}">${icon(glyph)}${text}</button>`;
+      card.querySelector('.library-menu').innerHTML = view === 'trash'
+        ? action('restore','복원하기','refresh') + `<button data-act="forget-board" data-slug="${esc(b.slug)}">${icon('trash')}이 기기 목록에서 지우기</button>`
+        : `${action('bookmark',starred ? '북마크 제거' : '북마크 추가','heart')}
+          ${action('copy','Padlet에 링크 복사','link')}
+          <a href="#/b/${esc(b.slug)}?present">${icon('play')}슬라이드쇼 열기</a>
+          ${folders().length || lib.spaces.length ? action('organize','폴더 · 업무공간 정리','folder') : ''}
+          ${view === 'recent' ? action('hide','최근 항목에서 제거','eye-off') : ''}
+          ${action('trash','휴지통으로 이동','trash')}`;
+    }
+    const empty = find('#library-empty');
+    empty.hidden = shown.length > 0 || showNew;
+    if (!empty.hidden) {
+      const msg = query ? '검색 결과가 없습니다.' : view === 'trash' ? '아직 휴지통에 버린 Padlet이 없습니다.'
+        : folder ? '아직 이 폴더에 보드가 없습니다.' : '아직 좋아한 Padlet이 없습니다.';
+      empty.innerHTML = `<img src="assets/quiet.svg" class="quiet-art" alt=""><strong>${msg}</strong>
+        ${view !== 'trash' && !query ? '<p>최근 보드의 ⋮ 메뉴에서 추가하세요.</p><button data-home="recent">최근 보기</button>' : ''}`;
+    }
+  }
+
+  function go(id) {
+    const radio = find('#home-' + id);
+    if (!radio || id === 'recent') {
+      view = id;
+      search.value = '';
+      find('#home-recent').checked = true;
+      updateList();
+    } else {
+      radio.checked = true;
+    }
+    window.scrollTo(0,0);
+  }
+
+  function askName(action) {
+    const folder = folders().find(f => f.id === view);
+    const title = {folder:'새 폴더', space:'새 업무공간 만들기', rename:'이름 바꾸기'}[action];
+    const m = modal({ title, body: `<form class="field" id="lib-name">
+      <label for="lib-input">이름</label>
+      <input id="lib-input" type="text" maxlength="36" required value="${action === 'rename' ? esc(folder.name) : ''}">
+      <small>이 브라우저에서만 사용해요.</small></form>`,
+      foot: `<button class="btn" data-close>취소</button><button class="btn primary" form="lib-name">${action === 'rename' ? '저장' : '만들기'}</button>` });
+    const input = m.querySelector('input');
+    input.focus();
+    m.querySelector('form').onsubmit = e => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (!name) return input.focus();
+      if (action === 'rename') folder.name = name;
+      else {
+        const id = randomHex(6);
+        if (action === 'space') {
+          lib.spaces.push({id,name});
+          lib.active = id;
+          view = 'recent';
+        } else {
+          lib.folders.push({id,name,space:lib.active});
+          view = id;
+        }
+      }
+      m._close();
+      save();
+      updateTabs();
+      go(view);
+    };
+  }
+
+  function organize(item) {
+    const m = modal({title:'폴더 · 업무공간 정리',body: `<div class="field">
+      <label for="lib-space">업무공간</label><select id="lib-space">
+      ${[{id:'',name:'개인'}, ...lib.spaces].map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select>
+      <div class="lib-folders"></div></div>`,
+      foot:'<button class="btn" data-close>취소</button><button class="btn primary">저장</button>'});
+    const select = m.querySelector('select');
+    select.value = item.space;
+    select.onchange = () => m.querySelector('.lib-folders').innerHTML = lib.folders.filter(f => f.space === select.value).map(f =>
+      `<label class="switch-row"><input type="checkbox" value="${esc(f.id)}" ${item.folders.includes(f.id) ? 'checked' : ''}> ${esc(f.name)}</label>`
+    ).join('');
+    select.onchange();
+    m.querySelector('.primary').onclick = () => {
+      item.space = select.value;
+      item.folders = [...m.querySelectorAll('input:checked')].map(el => el.value);
+      m._close();
+      save();
+      updateList();
+    };
+  }
+
+  function cardAction(action,slug) {
+    const item = meta(slug);
+    if (action === 'organize') return organize(item);
+    if (action === 'copy') return copyText(location.href.split('#')[0] + '#/b/' + slug);
+    if (action === 'bookmark') toast(toggleBookmark(slug,mode) ? '즐겨찾기에 추가했어요.' : '즐겨찾기에서 뺐어요.');
+    if (action === 'trash') {
+      item.trash = Date.now();
+      toast('이 브라우저의 휴지통으로 이동했어요.');
+    }
+    if (action === 'restore') {
+      delete item.trash;
+      delete item.hidden;
+    }
+    if (action === 'hide') item.hidden = Date.now();
+    save();
+    updateList();
+  }
+
+  function filterTemplates() {
+    const query = find('.gallery-side input').value.trim().toLowerCase();
+    const choices = all('.gallery-side input:checked').map(el => el.value);
+    const active = find('#home-gallery').checked;
+    const templates = all('.template-card');
+    for (const el of templates) {
+      el.hidden = active && (!el.textContent.toLowerCase().includes(query) || (choices.length && !choices.includes(el.dataset.layout)));
+    }
+    find('#template-empty').hidden = !active || templates.some(el => !el.hidden);
+  }
+
+  function lesson(i) {
+    const list = all('[data-lesson]');
+    list.forEach((el,n) => el.setAttribute('aria-current',String(i === n)));
+    const text = [
+      '만들기에서 레이아웃을 선택하고 제목을 적으세요. 만들기를 누르면 나만의 보드가 열려요.',
+      '보드 오른쪽 위의 톱니바퀴를 눌러 배경, 제목, 글자 모양을 고른 뒤 저장하세요.',
+      '게시 버튼을 누르고 글을 적으세요. 사진과 링크, 그리기는 모든 도구에서 선택할 수 있어요.',
+      '칸 나누기 보드에서 섹션을 추가한 뒤 카드를 원하는 칸으로 끌어 보세요.',
+      '공유를 눌러 참여 링크를 복사하거나 QR 코드를 보여 주세요. 관리자 주소는 선생님만 간직하세요.',
+      '게시물이 있는 보드에서 슬라이드쇼 버튼을 누르세요. 방향키로 이동하고 Esc로 끝낼 수 있어요.',
+    ];
+    find('#lesson-screen').innerHTML = `<img src="assets/quiet.svg" alt=""><strong>${list[i].textContent}</strong><p>${text[i]}</p>${tab('create','만들기','plus')}`;
+  }
+
+  let round = 0;
+  let score = 0;
+  const choices = Object.values(layouts);
+  const quiz = [...choices].sort(() => Math.random() - .5);
+  function play() {
+    const current = quiz[round];
+    find('#layout-quiz').innerHTML = current
+      ? `<h2>레이아웃 맞히기 · ${round + 1} / ${quiz.length}</h2><p>${esc(current.desc)}</p>${choices.map((v,i) => `<button data-choice="${i}">${v.icon} ${v.name}</button>`).join('')}`
+      : `<h2>${quiz.length}문제 중 ${score}개를 맞혔어요!</h2><button data-choice="again">다시 하기</button>`;
+  }
+
+  root.addEventListener('click', e => {
+    const el = e.target.closest('button,a');
+    if (!el) return;
+    const d = el.dataset;
+    el.closest('.library-menu')?.hidePopover();
+    if (d.act === 'forget-board') {
+      if (!confirm('이 브라우저의 목록에서 지울까요? 원본은 남아요.')) return e.stopPropagation();
+      delete lib.items['b-' + d.slug];
+      if (isBookmarked(d.slug, mode)) toggleBookmark(d.slug, mode);
+      save();
+    }
+    if ('home' in d) {
+      e.preventDefault();
+      go(d.home);
+      filterTemplates();
+    }
+    if ('space' in d) {
+      lib.active = d.space;
+      save();
+      updateTabs();
+      go('recent');
+    }
+    if (d.sort) {
+      sort = d.sort;
+      updateList();
+    }
+    if (d.library === 'remove-folder') {
+      if (!confirm('폴더만 삭제할까요? 보드는 남아요.')) return;
+      lib.folders = lib.folders.filter(f => f.id !== view);
+      save();
+      updateTabs();
+      go('recent');
+    } else if (['space','folder','rename'].includes(d.library)) askName(d.library);
+    else if (d.library) cardAction(d.library, el.closest('.recent-board').dataset.slug);
+    if ('lesson' in d) lesson(Number(d.lesson));
+    if ('choice' in d) {
+      if (d.choice === 'again') score = round = 0;
+      else {
+        const correct = quiz[round] === choices[Number(d.choice)];
+        if (correct) score++;
+        toast(correct ? '정답이에요!' : '정답은 ' + quiz[round].name + '예요.');
+        round++;
+      }
+      play();
+    }
+  });
+
+  // 데스크톱에서는 클릭한 카드 곁에, 작은 화면에서는 화면 안쪽에 메뉴를 둡니다.
+  for (const menu of all('.recent-board .library-menu')) {
+    menu.addEventListener('beforetoggle', e => {
+      if (e.newState !== 'open') return;
+      const r = menu.parentElement.getBoundingClientRect();
+      menu.style.left = Math.max(8, Math.min(r.right + 14, innerWidth - 194)) + 'px';
+      menu.style.top = Math.max(8, Math.min(r.top + r.width / 2, innerHeight - menu.children.length * 40 - 22)) + 'px';
+    });
+  }
+  search.oninput = updateList;
+  find('.gallery-side input').oninput = filterTemplates;
+  root.addEventListener('change', e => {
+    if (e.target.name === 'view' && e.target.checked && e.target.id === 'home-recent') go('recent');
+    filterTemplates();
+  });
+  find('#home-recent').addEventListener('click', () => go('recent'));
+  updateTabs();
+  updateList();
+  lesson(0);
+  play();
+}
