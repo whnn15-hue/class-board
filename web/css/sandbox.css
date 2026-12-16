@@ -56,20 +56,63 @@
 .sb-slide .post { position:absolute; width:280px; }
 @media (min-width:761px) {
   .sb-scale { bottom:8px; left:10px; transform:none; }
-  .sb-scale:not(:hover,:focus-within) { opacity:.75; }
+}
+@media (min-width:761px) and (hover:hover) and (pointer:fine) {
+  .board-body:not(:has([data-sb-tool=pan][aria-pressed=true])) .sb-scale:not(:hover,:focus-within) { opacity:0; }
 }
 @media (max-width:760px) {
-  .home:has(#home-create:checked) .create-side { display:none; }
-  .home:has(#home-create:checked) .home-side { margin-bottom:0; }
-  .board-page:has(.layout-canvas-wrap) .board-body { padding:0 8px 76px; }
+  .board-page:has(.layout-canvas-wrap) .board-body {
+    display:flex; flex-direction:column; justify-content:center; gap:6px;
+    padding:0 58px calc(clamp(8px, 100dvh - 56.35vw - 210px, 96px) + env(safe-area-inset-bottom)) 8px;
+  }
+  .board-page:has(.layout-canvas-wrap) .locked-note { margin:0; }
+  .board-page:has(.layout-canvas-wrap) .board-body > * { flex:none; }
   .board-page:has(.layout-canvas-wrap) .bh-actions { gap:2px; }
   .board-page:has(.layout-canvas-wrap) .bh-actions .icon-btn { width:32px; height:34px; }
   .board-page:has(.layout-canvas-wrap) .bh-text { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
-  .board-page:has(.layout-canvas-wrap) .bh-title { font-size:16px; }
+  .board-page:has(.layout-canvas-wrap) .bh-title { font-size:16px; word-break:keep-all; }
   .sb-scale { position:relative; width:fit-content; margin:12px 0; bottom:auto; }
-  .layout-canvas-wrap { height:min(62dvh, (100vw - 16px)*630/1118); min-width:0; width:100%; }
+  .layout-canvas-wrap { height:auto; aspect-ratio:1118 / 630; min-width:0; width:100%; }
   .sb-stage { margin:0 10px 78px; padding:0; }
   .board-page:not(:has(.layout-canvas-wrap)) .bh-actions .icon-btn { width:34px; }
+}
+/* 카드와 확대 도구 사이 공간에 실제 작업판 비율을 맞춥니다. */
+@media (min-width:761px) and (min-height:581px) and (max-aspect-ratio:16/9) {
+  .board-page:has(.layout-canvas-wrap) .board-body { display:flex; flex-direction:column; justify-content:center; }
+  .layout-canvas-wrap { height:auto; min-width:0; aspect-ratio:1118 / 630; }
+}
+@media (min-width:761px) and (min-height:581px) {
+  .board-page:has(.layout-canvas-wrap) .board-body:has(.locked-note) .layout-canvas-wrap {
+    min-width:0; height:auto; aspect-ratio:1118 / 630; width:min(100%, calc((100dvh - 100px) * 1118 / 630));
+  }
+}
+@media (min-width:520px) and (orientation:landscape) and (max-height:580px) {
+  .board-page:has(.layout-canvas-wrap) .board-head {
+    display:flex; align-items:center; gap:7px;
+    padding:4px max(10px, env(safe-area-inset-right)) 4px max(10px, env(safe-area-inset-left));
+  }
+  .board-page:has(.layout-canvas-wrap) .bh-text {
+    flex:1; width:auto; margin:0; order:0; flex-wrap:nowrap; overflow:hidden;
+  }
+  .board-page:has(.layout-canvas-wrap) .bh-title {
+    font-size:15px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+  }
+  .board-page:has(.layout-canvas-wrap) .bh-desc { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+  .board-page:has(.layout-canvas-wrap) .bh-status { flex:none; }
+  .board-page:has(.layout-canvas-wrap) .bh-actions { flex:0 1 auto; gap:2px; }
+  .board-page:has(.layout-canvas-wrap) .bh-actions .icon-btn { min-width:34px; height:34px; }
+  .board-page:has(.layout-canvas-wrap) .board-body {
+    --sb-reserved:96px;
+    display:flex; flex-direction:column; justify-content:center; gap:0;
+    padding:0 calc(94px + env(safe-area-inset-right)) calc(50px + env(safe-area-inset-bottom)) calc(66px + env(safe-area-inset-left));
+  }
+  .board-page:has(.layout-canvas-wrap) .board-body:has(.locked-note) { --sb-reserved:127px; }
+  .board-page:has(.layout-canvas-wrap) .locked-note { margin:0 0 4px; }
+  .layout-canvas-wrap {
+    min-width:0; height:auto; aspect-ratio:1118 / 630;
+    width:min(100%, calc((100dvh - var(--sb-reserved) - env(safe-area-inset-bottom)) * 1118 / 630));
+  }
+  .sb-scale { position:fixed; bottom:calc(5px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); margin:0; }
 }
 @media print { .sb-history, .sb-scale, .sb-frame, .sb-selection-bar { display:none; } }
 

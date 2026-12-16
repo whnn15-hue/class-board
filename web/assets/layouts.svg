@@ -125,6 +125,31 @@
       <path d="M80 20h23m29 0h28M80 55h23m29 0h28M80 90h23m29 0h28" stroke="#7bdcc9" stroke-width="15"/>
     </g>
   </symbol>
+  <symbol id="brainstorm" viewBox="0 0 234 109">
+    <use href="#sheet"/>
+    <g stroke="#f49d65" stroke-width="4" fill="#fff">
+      <path d="M60 55h114M117 22v65"/>
+      <rect x="99" y="12" width="36" height="20" rx="5"/>
+      <rect x="42" y="45" width="36" height="20" rx="5"/>
+      <rect x="156" y="45" width="36" height="20" rx="5"/>
+      <rect x="99" y="78" width="36" height="20" rx="5"/>
+      <ellipse cx="117" cy="55" rx="17" ry="10" stroke="#f9bd8d"/>
+    </g>
+  </symbol>
+  <symbol id="presentation" viewBox="0 0 234 109">
+    <use href="#sheet"/>
+    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M85 23h100M85 54h58M85 86h100" stroke="#ffda57" stroke-width="5"/>
+      <path d="M51 20l5-4v14m-5 20c0-5 11-6 11 0q0 3-11 11h11m-11 19c9-5 15 4 5 5 11-1 8 12-5 6" stroke="#eeb945" stroke-width="3.5"/>
+    </g>
+  </symbol>
+  <symbol id="venn" viewBox="0 0 234 109">
+    <use href="#sheet"/>
+    <g fill="none" stroke-width="5">
+      <ellipse cx="86" cy="54.5" rx="46" ry="38" stroke="#9be894"/>
+      <ellipse cx="148" cy="54.5" rx="46" ry="38" stroke="#7dddc4"/>
+    </g>
+  </symbol>
   <symbol id="question" viewBox="0 0 234 109">
     <use href="#sheet"/>
     <path d="M104 39c3-16 32-14 26 5-2 8-13 7-13 19" stroke="#cf83ed" stroke-linecap="round" stroke-width="7" fill="none"/>

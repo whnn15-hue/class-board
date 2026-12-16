@@ -34,8 +34,11 @@
   align-items: center;
   gap: 3px;
   padding: 6px;
-  border-radius: 10px 0 0 10px;
+  border-radius: 11px 0 0 11px;
   border-right: 0;
+}
+@media (min-width: 761px) and (min-height: 581px) {
+  .board-page:not(.dark) .sb-t-group { background: #ffffff61; }
 }
 .sb-tools button {
   width: 33px;
@@ -50,7 +53,7 @@
   color: inherit;
   font: inherit;
 }
-.sb-tools button:hover { background: #562c1020; }
+@media (hover:hover) { .sb-tools button:hover { background: #562c1020; } }
 .sb-t-group button[aria-pressed=true] { background: var(--sb-dark); color: white; }
 .sb-tools button:focus-visible { outline-offset: 0; }
 .sb-tools .sb-glyph {
@@ -208,30 +211,56 @@ img.sb-art { object-fit: contain; }
 .sb-edit-text input[type=color] { background: transparent; border: 0; padding: 0; width: 28px; }
 .sb-edit-text footer { justify-content: flex-end; }
 
-@media (max-width: 700px) {
+@media (max-width: 760px), (max-height: 580px) {
   .sb-tools {
-    inset: auto 0 calc(env(safe-area-inset-bottom) + 7px);
-    width: max-content;
-    max-width: calc(100vw - 12px);
-    margin: auto;
-    --sb-pane: #fff8edef;
+    inset: calc(50% + 37px - env(safe-area-inset-bottom) / 2) env(safe-area-inset-right) auto auto;
+    --sb-pane: #fff8eded;
+    --sb-touch: clamp(32px, calc((100dvh - 126px - env(safe-area-inset-bottom)) / 12), 42px);
   }
-  .sb-t-stack { transform: none; max-height: none; flex-direction: row; gap: 3px; }
-  .sb-t-group { flex-direction: row; gap: 1px; padding: 4px; border-radius: 13px; }
-  .sb-t-group button { width: 38px; height: 38px; }
+  .board-page .sb-scale button { min-width: 36px; min-height: 36px; }
+  .sb-t-stack { max-height: calc(100dvh - 88px - env(safe-area-inset-bottom)); }
+  .sb-t-group { gap: 1px; padding: 4px; }
+  .sb-t-group button { width: var(--sb-touch); height: var(--sb-touch); }
   .sb-tools .sb-t-pop {
     top: auto !important;
-    bottom: calc(60px + env(safe-area-inset-bottom));
-    right: 10px;
-    max-height: calc(100dvh - 76px);
-    width: min(332px,calc(100vw - 20px));
+    bottom: calc(9px + env(safe-area-inset-bottom));
+    right: calc(58px + env(safe-area-inset-right));
+    max-height: calc(100dvh - 96px - env(safe-area-inset-bottom));
+    width: min(332px, calc(100vw - 65px));
   }
-  .sb-t-pop:not([hidden],[data-for=sticker]) { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+  .sb-t-pop:not([hidden],[data-for=sticker]) { display: flex; flex-wrap: wrap; justify-content: space-evenly; gap: 7px; }
   .sb-t-grid { gap: 4px; grid-template-columns: repeat(3,1fr); }
   .sb-t-grid + .sb-t-grid { margin: 0; border: 0; padding: 1px 0; }
-  .sb-t-grid button { width: 30px; height: 30px; }
+  .sb-t-grid button { width: 34px; height: 34px; }
   .sb-t-grid span { width: 21px; height: 21px; }
+  .sb-tools .sb-t-pop[data-for=shape]:not([hidden]) {
+    display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; padding: 10px;
+  }
+  .sb-t-pop[data-for=shape] .sb-t-colors {
+    grid-template-columns: repeat(2,1fr); grid-row: 1 / 4;
+  }
+  .sb-t-pop[data-for=shape] .sb-t-colors button { grid-column: auto; transform: none; }
+  .sb-t-pop[data-for=shape] .sb-t-grid:last-child { grid-template-columns: repeat(4,1fr); }
   .sb-sticker-list button { height: 41px; }
   .sb-sticker-search input[type=search] { font-size: 16px; }
+}
+/* 가로로 돌려도 도구함이 작업판을 가리지 않게 오른쪽에 두 열로 놓아요. */
+@media (min-width: 520px) and (orientation: landscape) and (max-height: 580px) {
+  .sb-tools {
+    top: calc(50% + 21px - env(safe-area-inset-bottom) / 2);
+    --sb-touch: clamp(31px, calc((100dvh - 92px - env(safe-area-inset-bottom)) / 6), 38px);
+  }
+  .sb-t-stack {
+    gap: 5px; max-height: calc(100dvh - 58px - env(safe-area-inset-bottom));
+  }
+  .sb-t-group {
+    display: grid; grid-template-columns: repeat(2, 1fr); justify-items: center;
+  }
+  .sb-t-group .sb-glyph { width: 18px; height: 18px; }
+  .sb-tools .sb-t-pop {
+    top: 50% !important; bottom: auto; transform: translateY(-50%);
+    right: calc(94px + env(safe-area-inset-right));
+    max-height: calc(100dvh - 20px);
+  }
 }
 @media print { .sb-tools,.sb-draft { display: none; } }
