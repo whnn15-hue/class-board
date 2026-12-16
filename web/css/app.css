@@ -1,5 +1,14 @@
+/* 한글과 숫자의 굵기·자간을 운영체제와 관계없이 동일하게 표시합니다. */
+@font-face {
+  font-family: 'Pretendard Variable';
+  src: url('../assets/fonts/PretendardVariable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --font-sans: 'Inter var', Inter, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  --font-sans: 'Pretendard Variable', 'Inter var', Inter, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Pretendard', 'Malgun Gothic', 'Noto Sans KR', sans-serif;
   --font-serif: 'Nanum Myeongjo', 'AppleMyungjo', 'Batang', 'Noto Serif KR', serif;
   --font-hand: 'Nanum Pen Script', 'Gaegu', 'Comic Sans MS', cursive;
   --font-mono: 'D2Coding', 'SFMono-Regular', Menlo, Consolas, monospace;
@@ -1125,6 +1134,7 @@ img.c-ava { object-fit: cover; }
 .ms-item b { display: block; font-size: 13.5px; }
 .ms-item small { font-size: 12px; color: var(--ink-2); }
 .ms-loose { display: flex; flex-direction: column; gap: 10px; }
+.leaflet-container { font-family: var(--font-sans); }
 .map-pin-wrap { background: none; border: 0; }
 .map-pin {
   width: 34px; height: 34px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--pin, #8462ca);
@@ -1554,4 +1564,119 @@ input[type=datetime-local], input[type=number] { border: 1px solid var(--line); 
   .fab { font-size: 19px; height: 56px; padding: 0 22px; }
   .layout-canvas .post { width: 280px; }
   .rx-btn, .add-comment { font-size: 16px; min-height: 38px; }
+}
+/* 빠른 메뉴 밖의 흰 카드는 15% 어두워져요. */
+body:has(.quick-menu)::after { background: rgb(0 0 0 / 15%); }
+.menu.quick-menu { --line: rgb(24 12 24 / 15%); }
+.menu.quick-menu > button .ui-icon { stroke-width: 1.45; }
+
+/* 카드의 연한 색은 그대로 두고 선택 버튼에만 선명한 색을 써요. */
+.menu-colors [data-color=red]    { --dot: #f44239; }
+.menu-colors [data-color=orange] { --dot: #fa8c26; }
+.menu-colors [data-color=yellow] { --dot: #febd0c; }
+.menu-colors [data-color=green]  { --dot: #39cb30; }
+.menu-colors [data-color=blue]   { --dot: #3b91d9; }
+.menu-colors [data-color=purple] { --dot: #9667eb; }
+.menu-colors [data-color=pink]   { --dot: #ed67a2; }
+.menu-colors [data-color=gray]   { --dot: #8e909b; }
+.menu.quick-menu .menu-colors button:not([aria-pressed=true],[data-color=white]) {
+  background: radial-gradient(circle closest-side, var(--dot,var(--swatch)) 84%, transparent 94%);
+  box-shadow: none;
+}
+.menu.quick-menu .menu-colors button:is(:hover,:focus-visible) { box-shadow: inset 0 0 0 1px var(--accent); }
+.menu.quick-menu .menu-colors { position: relative; }
+.menu.quick-menu .menu-colors::after {
+  content: ""; position: absolute; bottom: -1px; left: 35px; right: 13px; height: 1px; background: var(--line);
+}
+
+@media (min-width: 761px) and (pointer: fine) {
+  .menu.quick-menu > button { font-size: 12px; letter-spacing: normal; gap: 10px; }
+  .menu.quick-menu.section-menu > button { min-height: 36.22px; }
+  .menu.quick-menu.section-menu > hr:last-of-type {
+    margin-inline: 35px 13px; border-top: 1px solid var(--line);
+  }
+  .menu.quick-menu.post-menu > button { min-height: 36.2px; }
+  .menu.quick-menu.post-menu > .menu-colors ~ button { min-height: 33.65px; }
+}
+
+@media (min-width: 901px) and (max-width: 1799px) {
+  .board-page:has(.layout-columns) .bh-title { font-weight: 750; letter-spacing: -.025em; }
+  .board-page:has(.layout-columns) .bh-actions .icon-btn { font-size: 11.5px; font-weight: 650; }
+  .board-page:has(.layout-columns) .bh-actions [data-act=search] { margin-right: 28px; }
+  .board-page:has(.layout-columns) .bh-search.open + [data-act=search] {
+    margin-inline: -35px 10px; transform: translateX(-176px);
+  }
+  .board-page:has(.layout-columns) .bh-search.open input[type=search] { padding-left: 30px; }
+  .board-page:not(.photo-bg):has(.layout-columns) [data-wallpaper=sky] + .bh-actions .bh-search.open input[type=search] {
+    background: rgb(255 255 255 / 25%); color: #30182e;
+  }
+  .board-page:not(.photo-bg):has(.layout-columns) [data-wallpaper=sky] + .bh-actions .bh-search.open input::placeholder { color: #4a2748; }
+  .board-page:has(.layout-columns) .bh-search.open + [data-act=search] .ui-icon { color: var(--ink-2); filter: none; }
+  .layout-columns .ch-title { font-weight: 750; letter-spacing: -.015em; }
+  .layout-columns .column-add .ui-icon { height: 14px; width: 14px; }
+  /* 메뉴 단추에 포커스를 줄 때 카드가 왼쪽으로 2px 밀리지 않도록 해요. */
+  .layout-columns .post { overflow: clip; }
+  .layout-columns .post-title { letter-spacing: -.015em; }
+  .layout-columns .post-meta .author { font-weight: 650; }
+}
+
+@media (min-width: 901px) and (max-width: 1799px) and (pointer: fine) {
+  /* 글 메뉴를 카드 오른쪽 가장자리에 맞춰요. */
+  .layout-columns .post-meta [data-act="post-menu"] { transform: translateX(-2px); }
+  .composer .cp-quick button { position: relative; }
+  .composer .cp-quick button::before {
+    content:""; position:absolute; inset:0 0 auto; height:43%;
+    pointer-events:none; mask-image:linear-gradient(black, transparent);
+    background:repeating-linear-gradient(16deg,#1019280b 0 1px,transparent 1px 5px);
+  }
+  .composer .cp-quick button:nth-child(odd)::before { transform:scaleX(-1); }
+}
+
+/* 설정, 공유, 추가 옵션에서 같은 회색 카드와 구분선을 사용합니다. */
+.modal:has(.st-group, .share-actions), .menu:has(> .board-options) {
+  --surface: #f5f6f8;
+  --line: rgba(0, 0, 0, .16);
+}
+.st-group + .st-group + .st-group { padding-top: 17px; }
+.canvas-config .st-group .switch-row:has(select) { padding-left: 3px; }
+
+/* 설정의 아이콘과 스위치는 그대로 두고 글자부터 구분선을 긋습니다. */
+#canvas-tool-view .canvas-tool-list .switch-row + .switch-row {
+  border-image: linear-gradient(to right, transparent 32px, var(--line) 32px) 1;
+}
+.share-actions { align-items: flex-start; }
+.share-actions :is(button, a) { line-height: 1.2; }
+.modal:has(.share-actions) .switch-row { padding-left: 3px; font-size: 14px; }
+.modal:has(.share-actions) .switch-row:has(.toggle) { min-height: 44.5px; }
+.modal:has(.share-actions) .panel-block.share-links :is(button, a) {
+  min-height: 40px; padding: 8px 0; gap: 14px; font-size: 14px;
+}
+.share-links .ui-icon { width: 18px; height: 18px; }
+.share-links button + button, .modal:has(.share-actions) .panel-block.share-links a {
+  border-image: linear-gradient(to right, transparent 30px, var(--line) 30px) 1;
+}
+
+@media (min-width: 761px) and (pointer: fine) {
+  /* 권한 설명과 참여 링크 제목은 긴 글도 줄바꿈되도록 높이를 고정하지 않습니다. */
+  .share-actions { margin-bottom: 16px; }
+  .share-actions + .field { margin-bottom: 5px; }
+  .modal:has(.share-actions) .field:has(#share-url) { gap: 3px; }
+  .modal:has(.share-actions) .switch-row:has(+ #role-help) {
+    padding-block: 2px; min-height: 30px;
+  }
+  #share-role { padding-block: 3px; }
+  #role-help { margin: 0; padding-left: 3px; line-height: 14px; }
+  .modal:has(.share-actions) .copy-row { padding-block: 11px; }
+
+  /* 메뉴 내용이 짧아도 스크롤바 공간을 확보해 다른 패널과 오른쪽 끝을 맞춥니다. */
+  .menu:has(> .board-options) { scrollbar-gutter: stable; padding-inline: 13px 15px; }
+  .board-options summary { margin-right: -12px; }
+  .board-options summary svg { left: 4px; }
+  .option-list { column-gap: 9px; }
+  .option-list button:has(.quick) { padding: 12px 0 15px; font-size: 10px; line-height: 12px; }
+  .option-list .quick { height: 32px; padding: 6px; }
+  .option-list button:not(:has(.quick)) svg { width: 14px; height: 14px; }
+  .option-list button:not(:has(.quick)) + button {
+    border-image: linear-gradient(to right, transparent 35px, var(--line) 35px calc(100% - 13px), transparent 0) 1;
+  }
 }
