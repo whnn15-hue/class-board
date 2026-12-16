@@ -352,27 +352,7 @@ async function route() {
 // ------------------------------------------------------------------
 
 function layoutThumb(key) {
-  const boxes = {
-    wall: [[6, 6, 26, 30], [36, 6, 26, 18], [66, 6, 26, 24], [6, 40, 26, 18], [36, 28, 26, 30], [66, 34, 26, 24]],
-    grid: [[6, 8, 26, 22], [37, 8, 26, 22], [68, 8, 26, 22], [6, 36, 26, 22], [37, 36, 26, 22], [68, 36, 26, 22]],
-    stream: [[30, 6, 40, 16], [30, 26, 40, 16], [30, 46, 40, 14]],
-    columns: [[6, 6, 26, 8], [6, 18, 26, 16], [6, 38, 26, 14], [37, 6, 26, 8], [37, 18, 26, 22], [68, 6, 26, 8], [68, 18, 26, 12]],
-    canvas: [[8, 10, 22, 18], [46, 6, 22, 16], [70, 30, 22, 20], [24, 38, 24, 18]],
-    timeline: [[6, 30, 20, 22], [30, 30, 20, 22], [54, 30, 20, 22], [78, 30, 18, 22]],
-    rows: [[6, 6, 88, 5], [6, 14, 26, 14], [36, 14, 26, 14], [6, 36, 88, 5], [6, 44, 26, 14], [36, 44, 26, 14], [66, 44, 26, 14]],
-    map: [[20, 20, 8, 10], [55, 35, 8, 10], [35, 55, 8, 10], [75, 15, 8, 10]],
-    table: [[6, 8, 88, 8], [6, 20, 88, 8], [6, 32, 88, 8], [6, 44, 88, 8], [6, 56, 88, 4]],
-  }[key];
-  const line =
-    key === 'timeline' ? '<i style="left:4%;top:84%;width:92%;height:2px;background:#388d44"></i>' :
-    key === 'map' ? '<i style="left:0;top:0;width:100%;height:100%;background:linear-gradient(135deg,#cfe8d5,#bfdcf3);border-radius:0"></i>' : '';
-  if (key === 'map') {
-    return line + boxes.map(([x, y]) => `<i style="left:${x}%;top:${y}%;width:9px;height:9px;border-radius:50% 50% 50% 0;background:#ef4b4b;transform:rotate(-45deg)"></i>`).join('');
-  }
-  return (
-    line +
-    boxes.map(([x, y, w, h]) => `<i style="left:${x}%;top:${y*1.5}%;width:${w}%;height:${h*1.5}%"></i>`).join('')
-  );
+  return `<svg viewBox="0 0 234 109" aria-hidden="true"><use href="assets/layouts.svg#${key}"/></svg>`;
 }
 
 function renderHome() {
@@ -393,10 +373,11 @@ function renderHome() {
           <summary>체험 모드</summary>
           <div>글은 이 브라우저에만 저장되고, 같은 컴퓨터의 다른 탭끼리만 실시간으로 보여요. 서버를 연결하면 모두 함께 쓸 수 있어요.</div>
         </details>` : ''}
+        <label class="home-gear" for="home-teacher" title="선생님 코드"><svg class="ui-icon" aria-hidden="true"><use href="#i-settings"/></svg><span class="sr">선생님 코드</span></label>
         ${loginHtml()}
       </nav>
       <aside class="home-side">
-        <p><b>안녕하세요${userName() ? ' ' + esc(userName()) + ' 님' : ''}!</b><br>환영합니다.</p>
+        <p><b>안녕하세요${userName() ? ' ' + esc(userName()) + ' 님' : ''}</b><br>즐거운 ${new Date().toLocaleDateString('ko-KR', { weekday: 'long' })}입니다!</p>
         <button class="side-join" popovertarget="join-pop"><svg class="ui-icon" aria-hidden="true"><use href="#i-link"/></svg> 보드 주소로 들어가기</button>
         <label for="home-recent"><svg class="ui-icon" aria-hidden="true"><use href="#i-clock"/></svg> 최근</label>
         <label for="home-create"><svg class="ui-icon" aria-hidden="true"><use href="#i-edit"/></svg> 처음부터 시작하기</label>
@@ -432,23 +413,28 @@ function renderHome() {
         </section>
 
         <section class="create-view">
-          <h1>보드 만들기</h1>
+          <h1>우리 보드 만들기<label class="import-link" for="home-import"><svg class="ui-icon" aria-hidden="true"><use href="#i-folder"/></svg> 보관함에서 가져오기</label></h1>
           <h2>콘텐츠를 수집하고 정리할 수 있는 보드를 만드세요</h2>
           <div class="layout-grid">
             ${['wall', 'columns', 'table', 'timeline', 'map', 'canvas', 'grid', 'stream', 'rows'].map((k) => `
+              ${k === 'canvas' ? '<h2>함께 그림을 그리고 생각을 나누는 보드를 만드세요</h2>' : ''}
               <button class="layout-card" data-act="new-board" data-layout="${k}" title="${LAYOUTS[k].desc}">
                 <span class="layout-thumb" aria-hidden="true">${layoutThumb(k)}</span>
                 <span>${LAYOUTS[k].name}</span><span class="sr">${LAYOUTS[k].desc}</span>
               </button>`).join('')}
+            ${TEMPLATES.map((t,i) => t.title === '질문 받기' ? `<button class="starter-card" data-act="new-board" data-layout="${t.layout}" data-template="${i}" title="${esc(t.desc)}">
+              <span class="layout-thumb">${layoutThumb('question')}</span><span>${esc(t.title)}</span>
+            </button>` : '').join('')}
           </div>
         </section>
 
         <section class="template-view">
-          <h2>템플릿으로 시작하기</h2>
+          <h1>갤러리</h1>
+          <h2>템플릿으로 활동을 쉽게 만들어 보세요<label for="home-gallery">모두 보기</label></h2>
           <div class="template-grid">
-            ${TEMPLATES.map((t, i) => `<button class="template-card" data-act="new-board" data-layout="${t.layout}" data-template="${i}">
-              <span class="tc-icon" style="background:${(BACKGROUNDS[t.bg] || BACKGROUNDS.sky).css}">${t.icon}</span>
-              <span><b>${esc(t.title)}</b><span>${esc(t.desc)}</span></span></button>`).join('')}
+            ${TEMPLATES.map((t, i) => `<button class="template-card" data-act="new-board" data-layout="${t.layout}" data-template="${i}" title="${esc(t.desc)}">
+              <span class="tc-icon" aria-hidden="true"><svg viewBox="0 0 200 116"><use href="assets/templates.svg#${t.layout}"/></svg><span>${t.icon}</span></span>
+              <span><b>${esc(t.title)}</b><span class="sr">${esc(t.desc)}</span></span></button>`).join('')}
           </div>
         </section>
 
@@ -794,7 +780,7 @@ function render() {
     <div class="bh-actions">
       ${isAdmin() && pending ? `<button class="pending-chip" data-act="scroll-pending">승인 대기 ${pending}</button>` : ''}
       ${isAdmin() && scheduled ? `<span class="pending-chip sched" title="예약된 글">🕒 예약 ${scheduled}</span>` : ''}
-      <span class="bh-search ${searchOpen ? 'open' : ''}"><input type="search" placeholder="보드에서 찾기" value="${esc(S.query)}" aria-label="보드에서 찾기" /></span>
+      <span class="bh-search ${searchOpen ? 'open' : ''}"><input type="search" placeholder="게시물 검색" value="${esc(S.query)}" aria-label="보드에서 찾기" /></span>
       <button class="icon-btn" data-act="search" title="찾기" aria-label="찾기"><svg class="ui-icon" aria-hidden="true"><use href="#i-search"/></svg></button>
       <button class="icon-btn" data-act="slideshow" title="슬라이드쇼" aria-label="슬라이드쇼"><svg class="ui-icon" aria-hidden="true"><use href="#i-play"/></svg><span>슬라이드쇼</span></button>
       <button class="icon-btn" data-act="share" title="공유" aria-label="공유"><svg class="ui-icon" aria-hidden="true"><use href="#i-share"/></svg><span>공유</span></button>
@@ -959,18 +945,18 @@ function renderColumns(posts, rows = false) {
     .map((s) => {
       const list = sortedPosts(posts.filter((p) => p.section_id === s.id), true);
       return `<div class="column" data-section="${s.id}">
-        <div class="column-head"><span class="ch-title">${esc(s.title)}</span><span class="ch-count">${list.length}</span>
+        <div class="column-head"><span class="ch-title" title="${esc(s.title)}">${esc(s.title)}</span><span class="ch-count">${list.length}</span>
           ${writable && rows ? `<button class="btn small" data-act="compose" data-section="${s.id}">+ 글쓰기</button>` : ''}
           ${isAdmin() ? `<button class="icon-btn" data-act="section-menu" data-id="${s.id}" aria-label="섹션 메뉴"><svg class="ui-icon" aria-hidden="true"><use href="#i-dots"/></svg></button>` : ''}</div>
         ${writable && !rows ? `<button class="column-add" data-act="compose" data-section="${s.id}" aria-label="글쓰기"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></button>` : ''}
-        <div class="column-body" data-drop="${s.id}">${list.map(postCard).join('')}</div>
+        <div class="column-body" data-drop="${s.id}" data-scroll="section-${s.id}">${list.map(postCard).join('')}</div>
       </div>`;
     })
     .join('');
   const loose = sortedPosts(posts.filter((p) => !p.section_id || !S.sections.has(p.section_id)), true);
   const looseCol = loose.length
     ? `<div class="column" data-section=""><div class="column-head"><span class="ch-title">분류 안 됨</span><span class="ch-count">${loose.length}</span></div>
-        <div class="column-body" data-drop="">${loose.map(postCard).join('')}</div></div>`
+        <div class="column-body" data-drop="" data-scroll="section-loose">${loose.map(postCard).join('')}</div></div>`
     : '';
   const add = isAdmin() ? `<div class="add-column"><button class="column-add" data-act="add-section">섹션 추가</button></div>` : '';
   return `<div class="${rows ? 'layout-rows' : 'layout-columns'}" data-scroll="columns">${cols}${looseCol}${add}</div>`;
@@ -989,8 +975,17 @@ function renderCanvas(posts) {
       return postCard(p, `left:${x}px;top:${y}px`).replace('<article ', '<article data-auto="1" ');
     })
     .join('');
-  return `<div class="layout-canvas-wrap" data-scroll="canvas"><div class="layout-canvas">${cards}</div></div>${
-    posts.length ? '' : emptyHint()
+  return `<div class="layout-canvas-wrap" data-scroll="canvas" tabindex="0" role="region" aria-label="캔버스"><div class="layout-canvas">${cards}</div></div>${
+    !list.length ? emptyHint() : `<nav class="canvas-index" aria-label="글 미리 보기" data-scroll="canvas-index">
+      ${list.map((p, i) => {
+        const thumb = p.attachment?.type === 'image' && safeUrl(p.attachment.thumb);
+        const label = p.title || p.body || p.attachment?.name || p.author_name || '글';
+        return `<button type="button" data-act="open-post-id" data-id="${p.id}" title="${esc(label.slice(0, 80))}" aria-label="${i + 1}번 글 크게 보기">
+          ${thumb ? `<img loading="lazy" src="${esc(thumb)}" alt="">` : `<span>${esc(label.slice(0, 20))}</span>`}
+          ${String(i + 1).padStart(2, '0')}
+        </button>`;
+      }).join('')}
+    </nav>`
   }`;
 }
 
@@ -1190,7 +1185,7 @@ function reactionsHtml(p) {
   const mine = S.myRx[p.id] || 0;
   if (!isPublic(p) || st.reactions === 'none') return '';
   if (st.reactions === 'like') {
-    return `<button class="rx-btn ${mine ? 'on' : ''}" data-act="react" data-v="${mine ? 0 : 1}" aria-label="좋아요" aria-pressed="${!!mine}"><svg class="ui-icon" aria-hidden="true"><use href="#i-heart"/></svg> ${r.count || 0}</button>`;
+    return `<button class="rx-btn ${mine ? 'on' : ''}" data-act="react" data-v="${mine ? 0 : 1}" aria-label="좋아요" aria-pressed="${!!mine}"><svg class="ui-icon" aria-hidden="true"><use href="#${mine || r.count ? 'i-heart' : 'i-smile'}"/></svg>${r.count || '<span class="sr">0</span>'}</button>`;
   }
   if (st.reactions === 'vote') {
     return `<button class="rx-btn up ${mine > 0 ? 'on' : ''}" data-act="react" data-v="${mine > 0 ? 0 : 1}" aria-label="찬성">👍 ${r.up || 0}</button>
@@ -1502,7 +1497,10 @@ function menu(anchor, items) {
   el.className = 'menu';
   const buttons = items
     .map((it, i) =>
-      it === '-' ? '<hr>' : it.label ? `<div class="menu-label">${esc(it.label)}</div>` : `<button data-i="${i}" class="${it.danger ? 'danger' : ''}">${it.text}</button>`
+      it === '-' ? '<hr>'
+        : it.label ? `<div class="menu-label">${esc(it.label)}</div>`
+        : it.palette ? `<div class="menu-colors" role="group" aria-label="카드 색">${it.palette}</div>`
+        : `<button data-i="${i}" class="${it.danger ? 'danger' : ''}">${it.text}</button>`
     )
     .join('');
   el.innerHTML = anchor.dataset.act === 'board-menu'
@@ -1591,10 +1589,10 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
     ['screen', '🖥️', '화면 녹화'],
     ['draw', '✏️', '그리기'],
     ['poll', '📊', '투표'],
-    ['album', '🖼️', '사진 여러 장'],
+    ['album', '🖼️', '사진 앨범'],
     ['images', '🔍', '이미지 검색'],
     ['gif', '🎞️', 'GIF 검색'],
-    ['youtube', '▶️', '유튜브'],
+    ['youtube', '▶️', 'YouTube'],
     ['place', '📍', '위치'],
   ];
 
@@ -1614,8 +1612,8 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
       <div id="cp-tools">
         <div class="cp-quick" role="group" aria-label="첨부하기">
           <button type="button" data-tool="upload" title="파일 올리기" aria-label="파일 올리기"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-upload"/></svg></button>
-          <button type="button" data-tool="camera" title="카메라" aria-label="카메라"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-camera"/></svg></button>
-          <button type="button" data-tool="album" title="사진 여러 장" aria-label="사진 여러 장"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-album"/></svg></button>
+          <button type="button" data-tool="camera" title="카메라" aria-label="카메라"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M4 6h3l2-3h6l2 3h3q2 0 2 2v11q0 2-2 2H4q-2 0-2-2V8q0-2 2-2ZM7 13a5 5 0 1 0 10 0a5 5 0 1 0-10 0Zm1.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0Z"/></svg></button>
+          <button type="button" data-tool="album" title="사진 여러 장" aria-label="사진 여러 장"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill-rule="evenodd"><path fill="currentColor" stroke="none" d="M3 20l7-8 4 4 2-2 5 6v1H3ZM16 2l2 4 4 2-4 2-2 4-2-4-4-2 4-2Z"/><circle cx="6" cy="9" r="1.4" fill="currentColor"/></svg></button>
           <button type="button" data-tool="link" title="링크" aria-label="링크"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-link"/></svg></button>
           <button type="button" data-tool="images" title="이미지 검색" aria-label="이미지 검색"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-images"/></svg></button>
           <button type="button" popovertarget="cp-all-tools" aria-label="모든 도구">모든<br />도구</button>
@@ -1623,20 +1621,21 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
         <div id="cp-all-tools" popover role="dialog" aria-label="모든 도구">
           <div class="cp-tool-head">
             <button type="button" class="icon-btn" popovertarget="cp-all-tools" popovertargetaction="hide" aria-label="모든 도구 닫기"><svg class="ui-icon" aria-hidden="true"><use href="#i-close"/></svg></button>
-            <b>모든 도구</b>
+            <div id="cp-link-row" class="copy-row hidden">
+              <input type="url" id="cp-link" aria-label="링크나 유튜브 주소" placeholder="링크나 유튜브 URL 붙여넣기" autofocus />
+              <button type="button" class="icon-btn" id="cp-link-ok" title="링크 넣기" aria-label="링크 넣기" popovertarget="cp-all-tools" popovertargetaction="hide"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            </div>
           </div>
           <div class="att-grid">${tools
             .map(([k, i, t]) => `<button type="button" data-tool="${k}" popovertarget="cp-all-tools" popovertargetaction="hide"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-${k}"/></svg>${t}</button>`)
             .join('')}</div>
         </div>
-        <p class="cp-hint">사진, 동영상, 오디오, 링크나 파일을 첨부해 보세요.</p>
+        <p class="cp-hint">다음 항목을 추가하세요. 이미지, 비디오, 오디오, 링크 또는 파일.</p>
         <input type="file" id="cp-file" class="sr" tabindex="-1" aria-label="첨부 파일" />
         <input type="file" id="cp-files" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" multiple />
         <input type="file" id="cp-cam" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" capture="environment" />
-        <div id="cp-link-row" class="copy-row hidden" style="margin-top:8px">
-          <input type="url" id="cp-link" aria-label="링크나 유튜브 주소" placeholder="https:// 링크나 유튜브 주소" /><button type="button" class="btn small" id="cp-link-ok">넣기</button></div>
       </div>
-      <textarea id="cp-body" maxlength="5000" placeholder="내용을 써 주세요" aria-label="내용">${esc(post?.body || '')}</textarea>
+      <textarea id="cp-body" maxlength="5000" placeholder="환상적인 내용을 적어보세요…" aria-label="내용">${esc(post?.body || '')}</textarea>
       <div class="cp-options">
         <details class="cp-palette"><summary>카드 색</summary>
           <div class="color-pick" id="cp-colors">${Object.entries(COLORS)
@@ -1647,7 +1646,7 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
         ${sectioned ? '' : '<option value="">선택 안 함</option>'}
         ${secs.map((s) => `<option value="${s.id}" ${s.id === chosenSection ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}
         </select></div>` : ''}
-        ${isAdmin() ? `<details class="field admin-opts" ${post?.pinned || post?.publish_at ? 'open' : ''}><summary>선생님 옵션</summary>
+        ${isAdmin() ? `<details class="field admin-opts" ${post?.pinned || post?.publish_at ? 'open' : ''}><summary aria-label="선생님 맞춤 설정">맞춤 설정</summary>
         <label class="switch-row"><span class="sw-text"><b>📌 맨 위에 고정</b><span>이 글을 항상 맨 앞에 보여요</span></span>
           <span class="toggle"><input type="checkbox" id="cp-pin" ${post?.pinned ? 'checked' : ''}/><span></span></span></label>
         <div class="field"><label for="cp-when">🕒 예약 게시 (비우면 바로 공개)</label>
@@ -2023,15 +2022,15 @@ function recorder(kind, done) {
 function drawPad(done) {
   const PENS = ['#1f2430', '#ef4b4b', '#f59f00', '#2fb344', '#3b5bfd', '#9b59f6', '#ff6eb4', '#8a5a2b', '#ffffff'];
   const m = modal({
-    title: '✏️ 그리기',
+    title: '그리기',
     wide: true,
     body: `<div class="draw">
       <div class="draw-tools">
-        <div class="pens">${PENS.map((c, i) => `<button type="button" data-pen="${c}" class="${i ? '' : 'on'}" style="background:${c}" aria-label="색 ${i + 1}"></button>`).join('')}</div>
-        <div class="seg" id="dw-size"><button type="button" data-size="3">가늘게</button><button type="button" data-size="7" class="on">보통</button><button type="button" data-size="16">굵게</button></div>
-        <button type="button" class="btn small" id="dw-eraser">🧽 지우개</button>
-        <button type="button" class="btn small" id="dw-undo">↩️ 되돌리기</button>
-        <button type="button" class="btn small" id="dw-clear">🗑️ 모두 지우기</button>
+        <div class="pens">${PENS.map((c, i) => `<button type="button" data-pen="${c}" class="${i ? '' : 'on'}" style="background:${c}" aria-label="${['검정', '빨강', '주황', '초록', '파랑', '보라', '분홍', '갈색', '하양'][i]}"></button>`).join('')}</div>
+        <div class="seg" id="dw-size"><button type="button" data-size="3" title="가늘게" aria-label="가늘게">가늘게</button><button type="button" data-size="7" title="보통" aria-label="보통" class="on">보통</button><button type="button" data-size="16" title="굵게" aria-label="굵게">굵게</button></div>
+        <button type="button" class="btn small" id="dw-eraser" title="지우개" aria-label="지우개"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 19H6l-3-3a2 2 0 0 1 0-3L14 2a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L12 20H6M8 8l8 8m-6 4h12"/></svg></button>
+        <button type="button" class="btn small" id="dw-undo" title="되돌리기" aria-label="되돌리기"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 3 9l5 5M3 9h12a5 5 0 0 1 0 10h-4"/></svg></button>
+        <button type="button" class="btn small" id="dw-clear" title="모두 지우기" aria-label="모두 지우기"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-trash"/></svg></button>
       </div>
       <canvas id="dw-canvas" width="1200" height="800"></canvas></div>`,
     foot: `<button class="btn" data-close>취소</button><button class="btn primary" id="dw-done">넣기</button>`,
@@ -2401,21 +2400,22 @@ function settingsModal() {
     `<div class="seg" data-seg="${key}">${opts.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(key === 'layout' ? b.layout : st[key]) === v ? 'on' : ''}">${t}</button>`).join('')}</div>`;
 
   const m = modal({
-    title: '보드 설정',
+    title: '설정',
     wide: true,
     body: `
       <section class="st-group" data-label="머리글">
         <h4>머리글</h4>
         <div class="panel-block">
           <div class="field"><label for="st-title">제목</label><input type="text" id="st-title" maxlength="200" value="${esc(b.title)}" /></div>
-          <div class="field"><label for="st-desc">설명</label><input type="text" id="st-desc" maxlength="1000" value="${esc(b.description)}" /></div>
-          <div class="field"><label for="st-icon">아이콘</label><input type="text" id="st-icon" maxlength="16" value="${esc(b.icon)}" /></div>
+          <div class="field"><label for="st-desc">설명</label><input type="text" id="st-desc" placeholder="보드 설명을 적어 주세요" maxlength="1000" value="${esc(b.description)}" /></div>
+          <div class="field"><label for="st-icon">아이콘</label><input type="text" id="st-icon" placeholder="없음" maxlength="16" value="${esc(b.icon)}" /></div>
         </div>
       </section>
       <section class="st-group" data-label="디자인">
         <h4>디자인</h4>
         <div class="panel-block">
-          <div class="field"><span class="label">배경</span>
+          <div class="field st-picker">
+            <label><input type="checkbox" class="sr" aria-controls="st-bg" />배경 화면<span class="sr"> 선택지 펼치기</span></label>
             <div class="bg-pick" id="st-bg">${Object.entries(BACKGROUNDS)
               .map(([k, v]) => `<button type="button" class="${k === st.background ? 'on' : ''}" data-bg="${k}" style="background:${v.css}" title="${k}"></button>`)
               .join('')}</div></div>
@@ -2429,8 +2429,13 @@ function settingsModal() {
       <section class="st-group" data-label="레이아웃">
         <h4>레이아웃</h4>
         <div class="panel-block">
-          <div class="field"><span class="label">레이아웃</span>${seg('layout', Object.entries(LAYOUTS).map(([k, v]) => [k, v.icon + ' ' + v.name]))}</div>
-          <div class="field"><span class="label">글 순서 (담벼락, 그리드, 스트림)</span>${seg('sort', [['new', '새 글 먼저'], ['old', '먼저 쓴 글 먼저'], ['popular', '인기순']])}</div>
+          <div class="field st-picker">
+            <label><input type="checkbox" class="sr" />형식<span class="sr"> 선택지 펼치기</span><small>게시물의 배치 방식을 선택하세요.</small></label>
+            ${seg('layout', Object.entries(LAYOUTS).map(([k, v]) => [k, v.name]))}
+          </div>
+        </div>
+        <div class="panel-block">
+          <div class="field"><span class="label">글 순서 <small>담벼락, 그리드, 스트림</small></span>${seg('sort', [['new', '새 글 먼저'], ['old', '먼저 쓴 글 먼저'], ['popular', '인기순']])}</div>
           ${sw('useSections', '섹션으로 묶기', '담벼락, 그리드, 스트림에서도 섹션별로 모아 보여요')}
           ${b.layout !== 'columns' && b.layout !== 'rows' ? `<div class="field"><span class="label">섹션</span><button class="btn small" type="button" id="st-secs">섹션 관리</button></div>` : ''}
         </div>
@@ -2647,12 +2652,12 @@ function qrSvg(text, cell = 6) {
 function shareModal() {
   const url = boardUrl();
   const m = modal({
-    title: '공유하기',
+    title: '이 보드 공유하기',
     body: `
       <div class="share-actions">
         <button type="button" data-copy="${esc(url)}" autofocus><svg class="ui-icon" aria-hidden="true"><use href="#i-link"/></svg>링크 복사</button>
         <button type="button" data-act="qr-full" title="QR 코드 크게 띄우기"><svg class="ui-icon" aria-hidden="true"><use href="#i-qr"/></svg>QR 코드</button>
-        <button type="button" data-copy="${esc(embedCode())}"><svg class="ui-icon" aria-hidden="true"><use href="#i-code"/></svg>삽입 코드 복사</button>
+        <button type="button" data-copy="${esc(embedCode())}"><svg class="ui-icon" aria-hidden="true"><use href="#i-code"/></svg>삽입<span class="sr"> 코드 복사</span></button>
       </div>
       <div class="field">
         <label for="share-url">참여 링크</label>
@@ -2761,7 +2766,7 @@ async function react(p, v) {
 }
 
 function postMenu(anchor, p) {
-  const items = [{ text: '✏️ 고치기', run: () => composer({ post: p }) }];
+  const items = [{ text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-edit"/></svg>게시물 편집', run: () => composer({ post: p }) }];
   const st = settings();
   const patch = async (ch, msg) => {
     try {
@@ -2776,38 +2781,39 @@ function postMenu(anchor, p) {
   if (isAdmin()) {
     items.push(
       p.approved
-        ? { text: '🙈 숨기기 (승인 취소)', run: () => setApproved(p, false) }
-        : { text: '✅ 승인하기', run: () => setApproved(p, true) }
+        ? { text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-eye-off"/></svg>숨기기 (승인 취소)', run: () => setApproved(p, false) }
+        : { text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-check"/></svg>승인하기', run: () => setApproved(p, true) }
     );
-    items.push(p.pinned ? { text: '📌 고정 풀기', run: () => patch({ pinned: false }) } : { text: '📌 맨 위에 고정', run: () => patch({ pinned: true }, '고정했어요.') });
-    if (isScheduled(p)) items.push({ text: '🚀 지금 바로 공개', run: () => patch({ publish_at: null }, '공개했어요.') });
-    items.push({ text: '📋 다른 보드로 복사', run: () => copyPostModal(p) });
+    items.push(p.pinned ? { text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-pin"/></svg>고정 풀기', run: () => patch({ pinned: false }) } : { text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-pin"/></svg>게시물 고정', run: () => patch({ pinned: true }, '고정했어요.') });
+    if (isScheduled(p)) items.push({ text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-play"/></svg>지금 바로 공개', run: () => patch({ publish_at: null }, '공개했어요.') });
+    items.push({ text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-copy"/></svg>다른 보드로 복사', run: () => copyPostModal(p) });
   }
   if (S.board.layout === 'canvas') {
     items.push(p.connect_to
-      ? { text: '✂️ 연결선 지우기', run: () => patch({ connect_to: null }) }
-      : { text: '➡️ 다른 글과 선으로 잇기', run: () => {
+      ? { text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-unlink"/></svg>연결선 지우기', run: () => patch({ connect_to: null }) }
+      : { text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-link"/></svg>다른 글과 선으로 잇기', run: () => {
           S.connectFrom = p.id;
           scheduleRender();
           toast('이을 글을 눌러 주세요. (Esc로 취소)');
         } });
   }
   if (S.board.layout === 'map' || p.lat != null) {
-    items.push({ text: '📍 위치 바꾸기', run: () => placePicker(p.lat != null ? { lat: p.lat, lng: p.lng, place: p.place } : null, (v) => patch(v)) });
+    items.push({ text: '<svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-place"/></svg>위치 바꾸기', run: () => placePicker(p.lat != null ? { lat: p.lat, lng: p.lng, place: p.place } : null, (v) => patch(v)) });
   }
-  items.push({ label: '카드 색' });
   items.push({
-    text: Object.entries(COLORS)
-      .map(([k, v]) => `<span data-color="${k}" style="display:inline-block;width:18px;height:18px;border-radius:50%;background:${v};border:1px solid rgba(0,0,0,.15)"></span>`)
-      .join(' '),
+    palette: Object.entries(COLORS)
+      .map(([k, v], i) => `<button type="button" data-color="${k}" aria-pressed="${k === (p.color || 'white')}"
+          aria-label="${['하양', '빨강', '주황', '노랑', '초록', '파랑', '보라', '분홍', '회색'][i]}" style="--swatch:${v}">
+          <svg class="ui-icon" aria-hidden="true"><use href="#i-check"/></svg></button>`)
+      .join(''),
     run: () => {},
   });
   const secs = sortedSections();
   if (secs.length && (S.board.layout === 'columns' || st.useSections)) {
     items.push('-', { label: '섹션 옮기기' });
-    secs.filter((s) => s.id !== p.section_id).forEach((s) => items.push({ text: '→ ' + esc(s.title), run: () => movePost(p, s.id) }));
+    secs.filter((s) => s.id !== p.section_id).forEach((s) => items.push({ text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-right"/></svg>' + esc(s.title), run: () => movePost(p, s.id) }));
   }
-  items.push('-', { text: '🗑️ 지우기', danger: true, run: () => deletePost(p) });
+  items.push('-', { text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-trash"/></svg>게시물 삭제', danger: true, run: () => deletePost(p) });
   menu(anchor, items);
   // 색 고르기는 메뉴 안에서 바로
   document.querySelector('.menu')?.addEventListener('click', async (e) => {
@@ -3010,6 +3016,13 @@ function drawSlide() {
   const keepMedia = playing && el.dataset.post === p.id;
   el.dataset.post = p.id;
   const top = `<div class="ss-top"><span class="ss-qr" aria-label="보드 참여 QR 코드">${qrSvg(boardUrl())}</span><span class="ss-board">${esc(S.board.icon)} ${esc(S.board.title)}${sec ? ' · ' + esc(sec) : ''}</span><span class="spacer"></span>
+      <details class="ss-cover">
+        <summary><span>표지</span><span>우리 보드 <span class="sr">표지 닫기</span></span></summary>
+        <div class="ss-heading">
+          <span>${esc(LAYOUTS[S.board.layout]?.name || '우리 보드')}</span>
+          <h2>${esc(S.board.title)}</h2>
+        </div>
+      </details>
       <span class="ss-index">${slideIdx + 1} / ${list.length}</span>
       <button class="icon-btn" data-ss="auto" title="자동 넘기기">${slideTimer ? '⏸' : '⏵'}</button>
       <button class="icon-btn" data-ss="close" title="닫기 (Esc)"><svg class="ui-icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>`;
@@ -3439,11 +3452,11 @@ document.addEventListener('click', async (e) => {
     case 'section-menu': {
       const id = el.dataset.id;
       return menu(el, [
-        { text: '✏️ 이름 바꾸기', run: () => renameSection(id) },
-        { text: '◀ 왼쪽으로', run: () => moveSection(id, -1) },
-        { text: '▶ 오른쪽으로', run: () => moveSection(id, 1) },
+        { text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-edit"/></svg>섹션 이름 변경', run: () => renameSection(id) },
+        { text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-left"/></svg>섹션 왼쪽으로 이동', run: () => moveSection(id, -1) },
+        { text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-right"/></svg>섹션 오른쪽으로 이동', run: () => moveSection(id, 1) },
         '-',
-        { text: '🗑️ 섹션 지우기', danger: true, run: () => deleteSection(id) },
+        { text: '<svg class="ui-icon" aria-hidden="true"><use href="#i-trash"/></svg>섹션 삭제', danger: true, run: () => deleteSection(id) },
       ]);
     }
     case 'rename-section':

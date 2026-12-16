@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <g id="owl" stroke="#594036" stroke-width="1.7" stroke-linejoin="round">
+      <path d="M-20-18l11 6q10-3 18 0l11-6-2 12c10 31-48 31-36 0z" fill="#bf7844"/>
+      <ellipse cy="7" rx="14" ry="12" fill="#ffeac6"/>
+      <circle cx="-9" cy="-2" r="9" fill="#fff"/><circle cx="9" cy="-2" r="9" fill="#fff"/>
+      <g fill="#473024"><circle cx="-8" cy="-2" r="4"/><circle cx="8" cy="-2" r="4"/></g>
+      <g fill="#fff" stroke="none"><circle cx="-7" cy="-4" r="1.6"/><circle cx="9" cy="-4" r="1.6"/></g>
+      <path d="M-3 3h6L0 7z" fill="#ffc34a"/>
+      <path d="M-10 18l-1 3m4-2v3m15-3-1 3m4-4v3" stroke-linecap="round"/>
+    </g>
+    <g id="desk" stroke-linejoin="round" stroke-linecap="round">
+      <ellipse cy="29" rx="67" ry="5" fill="#5a2920" opacity=".13"/>
+      <g fill="#fff6a1" stroke="#896537" stroke-width="1">
+        <path d="M-63-14l2 4 4 2-4 2-2 4-2-4-4-2 4-2zM58-28l2 4 4 2-4 2-2 4-2-4-4-2 4-2zM34-40l1 3 4 1-4 1-1 3-1-3-4-1 4-1z"/>
+      </g>
+      <g stroke="#543f35" stroke-width="1.6">
+        <rect x="39" y="21" width="24" height="8" rx="2" fill="#ef978b"/>
+        <rect x="36" y="14" width="26" height="7" rx="2" fill="#94d9bd"/>
+        <rect x="38" y="6" width="20" height="8" rx="2" fill="#ffd577"/>
+        <path d="M44 25h15m-16-7h16m-16-8h11" stroke="#fff6dc"/>
+        <path d="M-52 17q-17-4-14-11 10 0 14 11-9-21-1-23 6 6 1 23 10-22 13-10 0 5-13 10z" fill="#7eb26c"/>
+        <path d="M-61 16h17l-3 13h-11z" fill="#d69cc4"/>
+      </g>
+    </g>
+    <g id="board" stroke="#694b31" stroke-width="1.7">
+      <rect x="-46" y="-32" width="92" height="58" rx="4" fill="#f5b86c"/>
+      <rect x="-42" y="-28" width="84" height="50" rx="2" fill="#fff9df"/>
+      <path d="M-35-21h13v12h-13zM21 1h13v12H21z" fill="#b5e8ea"/>
+      <path d="M-33 1h12v13h-12zm55-20h11v12H22z" fill="#ffa5a1"/>
+      <path d="M-28-23v4m0 17v4m56-23v4m0 15v4" stroke-linecap="round"/>
+    </g>
+    <g id="book" stroke="#674230" stroke-width="1.7" stroke-linejoin="round">
+      <path d="M-46 22l5-45 41 5 41-5 6 45-47 4z" fill="#558cbb"/>
+      <path d="M-41 18l5-45q17-4 36 4 17-8 37-3l5 44q-21-4-42 4-22-8-41-4" fill="#fffbe8"/>
+      <path d="M0-22v44M-31-19l14 3m-15 3 10 2m39 6 13-3m-14 8 14-3m-13 8 11-2" fill="none" stroke="#bfa87b"/>
+      <path d="M-33 10l11-14 7 8 4-3 6 11z" fill="#acd996"/>
+      <circle cx="23" cy="-15" r="5" fill="#ffd358"/>
+    </g>
+  </defs>
+  <symbol id="columns" viewBox="-100 -58 200 116"><use href="#board"/><use href="#desk"/></symbol>
+  <symbol id="grid" viewBox="-100 -58 200 116"><use href="#board" transform="rotate(-4)"/><use href="#desk"/><use href="#owl" transform="translate(-38 16) scale(.68)"/></symbol>
+  <symbol id="wall" viewBox="-100 -58 200 116"><use href="#desk"/><use href="#owl" transform="translate(-30 5) scale(1.04)"/></symbol>
+  <symbol id="stream" viewBox="-100 -58 200 116"><use href="#desk"/><use href="#owl" transform="translate(28 3) scale(1)"/></symbol>
+  <symbol id="canvas" viewBox="-100 -58 200 116"><use href="#board" transform="rotate(3)"/><use href="#desk"/><use href="#owl" transform="translate(39 16) scale(.72)"/></symbol>
+  <symbol id="timeline" viewBox="-100 -58 200 116"><use href="#book"/><use href="#desk"/><use href="#owl" transform="translate(-44 16) scale(.64)"/></symbol>
+  <symbol id="rows" viewBox="-100 -58 200 116"><use href="#desk"/><use href="#owl" transform="translate(-30 10) scale(.8)"/><use href="#owl" transform="translate(30 10) scale(.8)"/></symbol>
+  <symbol id="map" viewBox="-100 -58 200 116"><use href="#book" transform="scale(1.2 1.1)"/><use href="#desk"/></symbol>
+  <symbol id="table" viewBox="-100 -58 200 116"><use href="#book" transform="rotate(5)"/><use href="#desk"/></symbol>
+</svg>
