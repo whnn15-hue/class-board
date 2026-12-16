@@ -448,6 +448,7 @@ function renderHome() {
               .join('')}</div>`
           : `<p class="muted">아직 없어요. 위에서 새 보드를 만들어 보세요.</p>`
       }
+      <p class="home-foot muted"><a href="privacy.html">개인정보 처리방침</a></p>
     </div>`;
   loadTeacherBoards();
 }
