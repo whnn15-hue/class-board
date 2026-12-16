@@ -1,0 +1,46 @@
+/* 샌드박스에서만 적용하는 설정과 학생용 도구 선택 화면 */
+.canvas-config #st-bg [data-bg=sky] {
+  background: #d1b28c url(../assets/wood.svg) center/cover !important;
+}
+.canvas-config .switch-row select {
+  font-size: 12px; width: auto; border: 0; padding: 3px 9px; border-radius: 10px; background: #e9eaee;
+}
+#canvas-paper { background: transparent; color: var(--ink-2); }
+.canvas-config .st-group[data-label="공동작업"] .switch-row { min-height: 60px; }
+.canvas-tools-entry { margin-bottom: 13px; }
+.canvas-tools-entry button {
+  width: 100%; background: none; border: 0; text-align: left; font-size: 14px; cursor: pointer;
+}
+#canvas-tool-count { color: var(--ink-2); font-size: 12px; }
+#canvas-tool-count::after { content: " ›"; margin-left: 6px; font-size: 18px; }
+.canvas-extra { margin-top: 15px; }
+.canvas-extra summary { font-size: 14px; padding: 10px; cursor: pointer; }
+.canvas-extra h4 { margin: 14px 5px 6px; }
+#canvas-tool-view:not([hidden]) {
+  display: flex; flex-direction: column; position: absolute; inset: 0; z-index: 2;
+  background: #fff; overflow: hidden; padding-top: env(safe-area-inset-top);
+}
+#canvas-tool-view header { display: grid; grid-template-columns: 34px 1fr 34px; place-items: center; min-height: 44px; padding: 0 9px; }
+#canvas-tool-view h3 { font-size: 16px; margin: 0; }
+.canvas-tool-list {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 15px 20px 13px;
+  scrollbar-width: thin; scrollbar-gutter: stable; scrollbar-color: #bdbdc2 transparent;
+}
+.canvas-tool-title {
+  display: flex; align-items: center; justify-content: space-between; margin: 0 6px;
+  min-height: 28px; color: var(--ink-2); font-size: 11px;
+}
+.canvas-tool-title button { font-size: 11px; border: 0; background: none; padding: 6px; }
+.canvas-tool-title button:hover, .canvas-tools-entry button:hover { color: var(--accent); }
+.canvas-tool-list .panel-block { padding: 2px 13px; }
+.canvas-tool-list .panel-block + .panel-block { margin-top: 7px; }
+.canvas-tool-list .panel-block:nth-of-type(3) { margin-top: 16px; }
+.canvas-tool-list .panel-block:nth-of-type(3) svg { color: #7743b7; }
+.canvas-tool-list .panel-block:nth-of-type(4) svg { color: #17729c; }
+.canvas-tool-list .panel-block:nth-of-type(5) svg { color: #267840; }
+.canvas-tool-list .panel-block:nth-of-type(6) svg { color: #ab5a17; }
+.canvas-tool-list .switch-row { justify-content: flex-start; gap: 14px; min-height: 40px; cursor: pointer; }
+.canvas-tool-list .switch-row + .switch-row { border-top: 1px solid var(--line); }
+.canvas-tool-list .toggle { margin-left: auto; }
+.canvas-tool-list .ui-icon { width: 18px; height: 18px; }
+.canvas-tool-list p { font-size: 12px; line-height: 1.6; margin-inline: 6px; }

@@ -401,7 +401,7 @@ function rx(p){var r=p.reactions||{},k=(D.board.settings||{}).reactions||'like';
  if(k==='like')return '❤️ '+r.count;if(k==='vote')return '👍 '+(r.up||0)+' · 👎 '+(r.down||0);if(k==='star')return '⭐ '+(r.sum/r.count).toFixed(1)+' ('+r.count+'명)';if(k==='grade')return '점수 '+r.sum;return''}
 function card(p){var cm=D.comments.filter(function(c){return c.post_id===p.id});
  var h='<article class="card '+e(p.color||'')+'">'+(p.attachment&&p.attachment.type!=='poll'?att(p.attachment,p):'')+'<div class="in">';
- if(p.title)h+='<h3>'+(p.pinned?'📌 ':'')+e(p.title)+'</h3>';if(p.body)h+='<div class="body">'+e(p.body)+'</div>';
+ if(p.title)h+='<h3>'+(p.pinned?'📌 ':'')+e(p.title)+'</h3>';var raw=p.body||'',mk=raw.lastIndexOf('<!--cb:canvas:1 '),body=(mk>=0&&/-->\s*$/.test(raw)?raw.slice(0,mk):raw).trim();if(body)h+='<div class="body">'+e(body)+'</div>';
  if(p.attachment&&p.attachment.type==='poll')h+=att(p.attachment,p);
  h+='<div class="foot">'+(p.author_name?'<span>✍️ '+e(p.author_name)+'</span>':'')+'<span>'+d(p.created_at)+'</span>'+(p.place?'<span>📍 '+e(p.place)+'</span>':'')+(rx(p)?'<span>'+rx(p)+'</span>':'')+(p.approved===false?'<span class="badge">승인 대기</span>':'')+(p.publish_at&&new Date(p.publish_at)>new Date(D.saved_at)?'<span class="badge">예약 '+d(p.publish_at)+'</span>':'')+'</div></div>';
  cm.forEach(function(c){h+='<div class="cm"><b>'+e(c.author_name||'익명')+'</b>'+e(c.body)+'</div>'});return h+'</article>'}

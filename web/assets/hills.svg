@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="94" viewBox="0 0 600 94">
+  <g fill="#fff" stroke="#c5c5c7" stroke-width="1.5" stroke-linejoin="round">
+    <path d="M0 63 51 9l26 32 13-13 39 35 19-26 33 29 88-5 41-49 45 48 22-26 35 29 73-47 55 51 24-35 36 31v20H0Z"/>
+    <path d="M24 38l16-4 4 5 7-13 6 12 11-6M288 39l11 3 9-10 8 13 6-4"/>
+    <path d="M145 81V41l34-24 35 24v40zm10-40h48m-34 40V54h18v27m29 0V38h35v43m-26-34h6v9h-6zm11 0h6v9h-6zm-11 17h6v9h-6zm11 0h6v9h-6z"/>
+    <path d="M365 80v-41h31v41m2 0V18h25v62m1 0V34h29v46m4 0V46h35v34m-87-62 6-13 5 13"/>
+    <path d="M382 48v27m26-47v47m7-47v47m19-33v33m9-33v33m24-21v21m8-21v21m8-21v21" stroke-dasharray="6 3"/>
+    <path d="M0 63q50 21 112 12T212 81q36-19 93-5t95 7q77-4 106-11 54 10 94-9v31H0Z" stroke="none"/>
+    <path d="M0 63q50 21 112 12T212 81q36-19 93-5t95 7q77-4 106-11 54 10 94-9" fill="none"/>
+    <g id="tree"><path d="M96 80V45m0-27L79 56h34zM81 56l-7 11h43l-6-11"/></g>
+    <use href="#tree" x="196"/><use href="#tree" x="459"/><use href="#tree" x="238"/>
+  </g>
+</svg>

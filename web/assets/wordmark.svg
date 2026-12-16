@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 124 32" fill="none" stroke="white" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round">
+  <title>우리 보드</title>
+  <ellipse cx="14" cy="8.25" rx="9.25" ry="5.25"/>
+  <path d="M2.5 20H26M14 20v9.5"/>
+  <path d="M33 5h13v10.5H33V26h15M55 3v26.5"/>
+  <path d="M70 3v12h18V3M70 9h18M79 21v6.5M67 27.5h24"/>
+  <path d="M120 4.5h-20V18h20M98 27.5h23.5"/>
+</svg>

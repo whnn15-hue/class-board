@@ -1,3 +1,6 @@
+import { mountDashboard, dashboardPanels, isBookmarked, toggleBookmark } from './dashboard.js';
+import { createSandbox, previewObject } from './sandbox.js';
+import { readObject, bodyText } from './canvas-model.js';
 import { createApi, sha256, randomHex } from './api.js';
 import { buildArchive, parseArchive, restoreArchive, drive } from './archive.js';
 
@@ -12,7 +15,7 @@ const LAYOUTS = {
   grid: { name: '그리드', desc: '줄 맞춰 반듯하게 놓아요', icon: '🔲' },
   stream: { name: '스트림', desc: '위에서 아래로 한 줄로 읽어요', icon: '📜' },
   columns: { name: '칸 나누기', desc: '섹션별 칸에 모아요', icon: '🗂️' },
-  canvas: { name: '캔버스', desc: '자유롭게 옮기고 배치해요', icon: '🎨' },
+  canvas: { name: '샌드박스', desc: '캔버스에 자유롭게 그리고 배치해요', icon: '🎨' },
   timeline: { name: '타임라인', desc: '순서대로 가로로 이어요', icon: '⏳' },
   rows: { name: '행 나누기', desc: '섹션을 가로줄로 나눠요', icon: '🧾' },
   map: { name: '지도', desc: '장소에 글을 꽂아요', icon: '🗺️' },
@@ -291,6 +294,11 @@ const needLogin = () => settings().loginRequired && !S.user && !isAdmin();
 const userName = () => S.user?.user_metadata?.full_name || S.user?.user_metadata?.name || S.user?.email?.split('@')[0] || '';
 const userAvatar = () => S.user?.user_metadata?.avatar_url || S.user?.user_metadata?.picture || '';
 const canEdit = (p) => isAdmin() || isMine(p);
+// 교사가 방문자의 도구함을 간소화할 때 쓰는 표시 설정이에요.
+function toolVisible(key) {
+  const hidden = S.board?.settings?.canvasHiddenTools;
+  return S.board?.layout !== 'canvas' || isAdmin() || !Array.isArray(hidden) || !hidden.includes(key);
+}
 const commentsOf = (postId) =>
   [...S.comments.values()].filter((c) => c.post_id === postId).sort((a, b) => a.created_at.localeCompare(b.created_at));
 
@@ -303,6 +311,7 @@ function rememberBoard(board, admin) {
     icon: board.icon,
     layout: board.layout,
     background: board.settings?.background || 'sky',
+    coverImage: dashboardCover(board.settings?.coverImage),
     admin: admin || prev?.admin || false,
     at: Date.now(),
   });
@@ -321,7 +330,14 @@ function parseRoute() {
   return m ? { name: 'board', slug: m[1], params } : { name: 'home', params };
 }
 
+let sandbox = null;
+function leaveSandbox() {
+  sandbox?.dispose();
+  sandbox = null;
+}
+
 async function route() {
+  leaveSandbox();
   closeAll();
   if (S.map) {
     S.map.remove();
@@ -332,6 +348,7 @@ async function route() {
     S.unsub = null;
   }
   clearInterval(S.resyncTimer);
+  S.query = '';
   const r = parseRoute();
   if (r.name === 'board') {
     const k = r.params.get('k');
@@ -340,6 +357,20 @@ async function route() {
       history.replaceState(null, '', '#/b/' + r.slug);
     }
     await openBoard(r.slug);
+    if (S.board?.slug !== r.slug || !$('.board-page')) return;
+    const postId = r.params.get('post');
+    if (S.posts.has(postId)) {
+      const post = S.posts.get(postId);
+      if (sandbox && post.section_id) sandbox.pages.go(post.section_id);
+      openPost(postId);
+    } else if (r.params.has('section')) {
+      const section = [...document.querySelectorAll('.column[data-section]')].find(el => el.dataset.section === r.params.get('section'));
+      section?.scrollIntoView({ block:'center', inline:'center' });
+    }
+    if (r.params.has('present') && S.board?.slug === r.slug && $('.board-page')) {
+      history.replaceState(null, '', '#/b/' + r.slug);
+      slideshow();
+    }
   } else {
     S.slug = null;
     S.board = null;
@@ -351,28 +382,16 @@ async function route() {
 // 홈
 // ------------------------------------------------------------------
 
+
+
+function dashboardCover(url) {
+  if (typeof url !== 'string') return;
+  if (/^https:\/\//i.test(url)) return url;
+  if (api.mode === 'demo' && url.length <= 102400 && /^data:image\/(png|jpeg|webp|gif);base64,/i.test(url)) return url;
+}
+
 function layoutThumb(key) {
-  const boxes = {
-    wall: [[6, 6, 26, 30], [36, 6, 26, 18], [66, 6, 26, 24], [6, 40, 26, 18], [36, 28, 26, 30], [66, 34, 26, 24]],
-    grid: [[6, 8, 26, 22], [37, 8, 26, 22], [68, 8, 26, 22], [6, 36, 26, 22], [37, 36, 26, 22], [68, 36, 26, 22]],
-    stream: [[30, 6, 40, 16], [30, 26, 40, 16], [30, 46, 40, 14]],
-    columns: [[6, 6, 26, 8], [6, 18, 26, 16], [6, 38, 26, 14], [37, 6, 26, 8], [37, 18, 26, 22], [68, 6, 26, 8], [68, 18, 26, 12]],
-    canvas: [[8, 10, 22, 18], [46, 6, 22, 16], [70, 30, 22, 20], [24, 38, 24, 18]],
-    timeline: [[6, 30, 20, 22], [30, 30, 20, 22], [54, 30, 20, 22], [78, 30, 18, 22]],
-    rows: [[6, 6, 88, 5], [6, 14, 26, 14], [36, 14, 26, 14], [6, 36, 88, 5], [6, 44, 26, 14], [36, 44, 26, 14], [66, 44, 26, 14]],
-    map: [[20, 20, 8, 10], [55, 35, 8, 10], [35, 55, 8, 10], [75, 15, 8, 10]],
-    table: [[6, 8, 88, 8], [6, 20, 88, 8], [6, 32, 88, 8], [6, 44, 88, 8], [6, 56, 88, 4]],
-  }[key];
-  const line =
-    key === 'timeline' ? '<i style="left:4%;top:20%;width:92%;height:3px;background:#3b5bfd"></i>' :
-    key === 'map' ? '<i style="left:0;top:0;width:100%;height:100%;background:linear-gradient(135deg,#cfe8d5,#bfdcf3);border-radius:0"></i>' : '';
-  if (key === 'map') {
-    return line + boxes.map(([x, y]) => `<i style="left:${x}%;top:${y}%;width:9px;height:9px;border-radius:50% 50% 50% 0;background:#ef4b4b;transform:rotate(-45deg)"></i>`).join('');
-  }
-  return (
-    line +
-    boxes.map(([x, y, w, h]) => `<i style="left:${x}%;top:${y}%;width:${w}%;height:${h}%"></i>`).join('')
-  );
+  return `<svg viewBox="0 0 234 109" aria-hidden="true"><use href="assets/layouts.svg#${key}"/></svg>`;
 }
 
 function renderHome() {
@@ -382,74 +401,127 @@ function renderHome() {
   const mine = ls.get('cb-my-boards', []);
   app.innerHTML = `
     <div class="home">
-      <div class="home-top">
-        <div class="logo"><div class="logo-mark">✦</div>우리 보드</div>
+      <nav class="home-top" aria-label="화면 선택">
+        <div class="logo">
+          <a href="#/" aria-label="우리 보드 홈" data-home="recent"><img src="assets/board.svg" width="23" height="21" alt="우리 보드"></a>
+          <button popovertarget="work-menu"><span id="workspace-name">개인</span><svg class="ui-icon" aria-hidden="true" viewBox="0 0 16 16"><path d="m3 5 5 5 5-5"/></svg></button>
+        </div>
+        <label><input class="sr" type="radio" name="view" id="home-recent" ${mine.length ? 'checked' : ''}>홈</label>
+        <label><input class="sr" type="radio" name="view" id="home-gallery">갤러리</label>
+        <label><input class="sr" type="radio" name="view" id="home-learn">배우기</label>
+        <button type="button" popovertarget="join-pop">합류하기</button>
+        <label><input class="sr" type="radio" name="view" id="home-arcade">아케이드 <svg class="ui-icon" aria-hidden="true"><use href="#i-open"/></svg></label>
+        <label class="make-link"><input class="sr" type="radio" name="view" id="home-create" ${mine.length ? '' : 'checked'}>+ 만들기</label>
         <span class="spacer"></span>
-        <span class="muted">${api.mode === 'demo' ? '체험 모드' : ''}</span>
-        ${loginHtml()}
+        ${api.mode === 'demo' ? `<details class="demo-banner">
+          <summary>체험 모드</summary>
+          <div>글은 이 브라우저에만 저장되고, 같은 컴퓨터의 다른 탭끼리만 실시간으로 보여요. 서버를 연결하면 모두 함께 쓸 수 있어요.</div>
+        </details>` : ''}
+        <label class="home-gear" for="home-teacher" title="선생님 코드"><svg class="ui-icon" aria-hidden="true"><use href="#i-settings"/></svg><span class="sr">선생님 코드</span></label>
+        ${S.user ? '' : loginHtml()}
+        <button class="dashboard-profile" popovertarget="profile-menu" aria-label="내 메뉴">${avatarHtml(userName() || '나', userAvatar(), 'ava sm')}</button>
+      </nav>
+      ${dashboardPanels({ name: esc(userName()), email: esc(S.user?.email), signedIn: !!S.user, drive: api.auth.available, layouts: LAYOUTS, esc })}
+      <aside class="home-side">
+        <p><b>안녕하세요${userName() ? ' ' + esc(userName()) + ' 님' : ''}</b><br>즐거운 ${new Date().toLocaleDateString('ko-KR', { weekday: 'long' })}입니다!</p>
+        <div class="library-side">
+          <div class="library-search"><svg class="ui-icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" aria-label="보드 검색" placeholder="보드 검색"></div>
+          <div id="library-tabs"></div>
+        </div>
+        <div class="create-side">
+          <label for="home-create"><svg class="ui-icon" aria-hidden="true"><use href="#i-edit"/></svg> 처음부터 시작하기</label>
+          <label for="home-gallery"><svg class="ui-icon" aria-hidden="true"><use href="#i-grid"/></svg> 템플릿</label>
+          <button data-home="learn"><svg class="ui-icon" aria-hidden="true"><use href="#i-play"/></svg> 사용 사례</button>
+          <button data-home="import"><svg class="ui-icon" aria-hidden="true"><use href="#i-folder"/></svg> 가져오기</button>
+        </div>
+        <div class="gallery-side">
+          <div class="library-search"><svg class="ui-icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" aria-label="템플릿 검색" placeholder="템플릿 검색"></div>
+          <div class="side-caption">레이아웃</div>
+          ${Object.entries(LAYOUTS).map(([k,v])=>`<label><input type="checkbox" value="${k}"> ${v.name}</label>`).join('')}
+        </div>
+        <div class="manage-side">
+        <label><input type="radio" class="sr" name="view" id="home-teacher"><svg class="ui-icon" aria-hidden="true"><use href="#i-settings"/></svg> 선생님 코드</label>
+        <label><input type="radio" class="sr" name="view" id="home-import"><svg class="ui-icon" aria-hidden="true"><use href="#i-folder"/></svg> 가져오기</label>
+        </div>
+      </aside>
+      <main class="home-content">
+        <section class="recent-view">
+          <h1><span id="list-title">최근</span><small><button data-sort="name">이름</button><button data-sort="date" aria-pressed="true">최근 조회</button></small></h1>
+          <div id="library-note"></div>
+          <div class="board-list">
+            <label class="board-item new-item" for="home-create">
+              <span class="bi-icon"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="bi-title">보드 만들기</span>
+            </label>
+            ${mine.map((b) => `
+              <div class="recent-board" data-slug="${esc(b.slug)}">
+                <a class="board-item" href="#/b/${esc(b.slug)}">
+                  <span class="bi-icon" data-wallpaper="${esc(b.background)}" style="background:${esc((BACKGROUNDS[b.background] || BACKGROUNDS.sky).css)}">${dashboardCover(b.coverImage) ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(b.coverImage)}">` : ''}</span>
+                  <span class="bi-text">
+                    <span class="bi-title">${esc(b.title)}</span>
+                    <span class="bi-sub">${esc(LAYOUTS[b.layout]?.name || '')} · ${timeAgo(new Date(b.at).toISOString())}
+                    ${b.admin ? ' <span class="badge">관리자</span>' : ''}</span>
+                  </span>
+                </a>
+                <button class="icon-btn" title="더 보기" aria-label="${esc(b.title)} 더 보기" popovertarget="item-${esc(b.slug)}"><svg class="ui-icon" aria-hidden="true"><use href="#i-dots"/></svg></button>
+                <div class="library-menu" id="item-${esc(b.slug)}" popover></div>
+              </div>`).join('')}
+          </div>
+        </section>
+
+        <div id="library-empty" hidden></div>
+        <section class="create-view">
+          <h1>보드 만들기<label class="import-link" for="home-import"><svg class="ui-icon" aria-hidden="true"><use href="#i-folder"/></svg> 보관함에서 가져오기</label></h1>
+          <h2>콘텐츠를 수집하고 정리할 수 있는 보드를 만드세요</h2>
+          <div class="layout-grid">
+            ${['wall', 'columns', 'table', 'timeline', 'map', 'canvas', 'grid', 'stream', 'rows'].map((k) => `
+              ${k === 'canvas' ? '<h2>함께 그림을 그리고 생각을 나누는 보드를 만드세요</h2>' : ''}
+              <button class="layout-card" data-act="new-board" data-layout="${k}" title="${LAYOUTS[k].desc}">
+                <span class="layout-thumb" aria-hidden="true">${layoutThumb(k)}</span>
+                <span>${LAYOUTS[k].name}</span><span class="sr">${LAYOUTS[k].desc}</span>
+              </button>`).join('')}
+            ${TEMPLATES.map((t,i) => t.title === '질문 받기' ? `<button class="starter-card" data-act="new-board" data-layout="${t.layout}" data-template="${i}" title="${esc(t.desc)}">
+              <span class="layout-thumb">${layoutThumb('question')}</span><span>${esc(t.title)}</span>
+            </button>` : '').join('')}
+          </div>
+        </section>
+
+        <section class="template-view">
+          <h1>갤러리 <small>교육</small></h1><p id="template-empty" class="muted" hidden>조건에 맞는 템플릿이 없어요.</p>
+          <h2>템플릿으로 활동을 쉽게 만들어 보세요<label for="home-gallery">모두 보기</label></h2>
+          <div class="template-grid">
+            ${TEMPLATES.map((t, i) => `<button class="template-card" data-act="new-board" data-layout="${t.layout}" data-template="${i}" title="${esc(t.desc)}">
+              <span class="tc-icon" aria-hidden="true"><svg viewBox="0 0 200 116"><use href="assets/templates.svg#${t.layout}"/></svg><span>${t.icon}</span></span>
+              <span><b>${esc(t.title)}</b><span class="sr">${esc(t.desc)}</span></span></button>`).join('')}
+          </div>
+        </section>
+
+        <section class="teacher-view">
+          <h1>선생님 코드</h1>
+          <div id="teacher-box">${teacherBoxHtml()}</div>
+        </section>
+        <section class="import-view">
+          <h1>가져오기</h1>
+          <img class="quiet-art" src="assets/quiet.svg" alt="">
+          <p class="muted">보관해 둔 보드 파일을 다시 보드로 만들어요.</p>
+          <div class="row-btns">
+            <label class="btn"><svg class="ui-icon" aria-hidden="true"><use href="#i-folder"/></svg> 내 컴퓨터에서 고르기<input type="file" accept=".html,text/html" id="ar-file" class="sr" /></label>
+            ${api.auth.available ? '<button class="btn" data-act="drive-list">☁️ 구글 드라이브에서 고르기</button>' : ''}
+          </div>
+        </section>
+      </main>
+      <div class="home-pop" id="join-pop" popover>
+        <h2>URL 입력</h2>
+        <form class="join-row" data-form="join">
+          <input type="text" name="code" aria-label="보드 주소 또는 코드" placeholder="보드 주소나 코드를 붙여 넣으세요" autocomplete="off" autofocus />
+          <button type="button" class="btn" popovertarget="join-pop" popovertargetaction="hide">취소</button>
+          <button class="btn primary">들어가기</button>
+        </form>
       </div>
-      ${
-        api.mode === 'demo'
-          ? `<div class="demo-banner">지금은 <b>체험 모드</b>예요. 글은 이 브라우저에만 저장되고, 같은 컴퓨터의 다른 탭끼리만 실시간으로 보여요. 서버를 연결하면 모두 함께 쓸 수 있어요.</div>`
-          : ''
-      }
-      <h2>새 보드 만들기</h2>
-      <div class="layout-grid">
-        ${Object.entries(LAYOUTS)
-          .map(
-            ([k, v]) => `
-          <button class="layout-card" data-act="new-board" data-layout="${k}">
-            <div class="layout-thumb">${layoutThumb(k)}</div>
-            <b>${v.icon} ${v.name}</b><span>${v.desc}</span>
-          </button>`
-          )
-          .join('')}
-      </div>
-
-      <h2>템플릿으로 시작하기</h2>
-      <div class="template-grid">
-        ${TEMPLATES.map((t, i) => `<button class="template-card" data-act="new-board" data-layout="${t.layout}" data-template="${i}">
-            <span class="tc-icon" style="background:${(BACKGROUNDS[t.bg] || BACKGROUNDS.sky).css}">${t.icon}</span>
-            <span><b>${esc(t.title)}</b><span>${esc(t.desc)}</span></span></button>`).join('')}
-      </div>
-
-      <h2>선생님 코드</h2>
-      <div id="teacher-box">${teacherBoxHtml()}</div>
-
-      <h2>보관함 불러오기</h2>
-      <p class="muted" style="margin-top:-4px">보관해 둔 보드 파일을 다시 보드로 만들어요.</p>
-      <div class="row-btns">
-        <label class="btn">📂 내 컴퓨터에서 고르기<input type="file" accept=".html,text/html" id="ar-file" hidden /></label>
-        ${api.auth.available ? '<button class="btn" data-act="drive-list">☁️ 구글 드라이브에서 고르기</button>' : ''}
-      </div>
-
-      <h2>주소로 들어가기</h2>
-      <form class="join-row" data-form="join">
-        <input type="text" name="code" placeholder="보드 주소나 코드를 붙여 넣으세요" autocomplete="off" />
-        <button class="btn primary">들어가기</button>
-      </form>
-
-      <h2>내 보드 <span class="muted" style="font-weight:400">이 기기에서 열어 본 보드</span></h2>
-      ${
-        mine.length
-          ? `<div class="board-list">${mine
-              .map(
-                (b) => `
-            <a class="board-item" href="#/b/${esc(b.slug)}">
-              <div class="bi-icon" style="background:${esc((BACKGROUNDS[b.background] || BACKGROUNDS.sky).css)}">${esc(b.icon)}</div>
-              <div class="bi-text">
-                <div class="bi-title">${esc(b.title)}</div>
-                <div class="bi-sub">${esc(LAYOUTS[b.layout]?.name || '')} · ${timeAgo(new Date(b.at).toISOString())}
-                ${b.admin ? ' <span class="badge">관리자</span>' : ''}</div>
-              </div>
-              <button class="icon-btn" title="목록에서 빼기" data-act="forget-board" data-slug="${esc(b.slug)}">✕</button>
-            </a>`
-              )
-              .join('')}</div>`
-          : `<p class="muted">아직 없어요. 위에서 새 보드를 만들어 보세요.</p>`
-      }
-      <p class="home-foot muted"><a href="privacy.html">개인정보 처리방침</a></p>
+      <p class="home-foot muted">우리 보드 · 독립적으로 운영하는 학급 게시판 · <a href="privacy.html">개인정보 처리방침</a></p>
     </div>`;
+  mountDashboard($('.home', app), {
+    boards: mine, mode: api.mode, esc, modal, toast, copyText, randomHex, layouts: LAYOUTS,
+  });
   loadTeacherBoards();
 }
 
@@ -457,7 +529,7 @@ function teacherBoxHtml() {
   if (!ls.get('cb-teacher-key')) {
     return `<p class="muted" style="margin-top:-4px">선생님 코드를 넣으면 이 컴퓨터에서 모든 보드를 관리할 수 있어요. 다른 컴퓨터에서도 같은 코드를 넣으면 돼요.</p>
       <form class="join-row" data-form="teacher">
-        <input type="password" name="code" placeholder="선생님 코드" autocomplete="current-password" />
+        <input type="password" aria-label="선생님 코드" name="code" placeholder="선생님 코드" autocomplete="current-password" />
         <button class="btn primary">확인</button>
       </form>`;
   }
@@ -491,7 +563,7 @@ async function loadTeacherBoards() {
       ? list
           .map(
             (b) => `<a class="board-item" href="#/b/${esc(b.slug)}">
-          <div class="bi-icon" style="background:${esc((BACKGROUNDS[b.background] || BACKGROUNDS.sky).css)}">${esc(b.icon)}</div>
+          <div class="bi-icon" data-wallpaper="${esc(b.background)}" style="background:${esc((BACKGROUNDS[b.background] || BACKGROUNDS.sky).css)}">${esc(b.icon)}</div>
           <div class="bi-text"><div class="bi-title">${esc(b.title)}</div>
           <div class="bi-sub">${esc(LAYOUTS[b.layout]?.name || '')} · 글 ${b.posts}${b.pending ? ` · <span class="badge warn">대기 ${b.pending}</span>` : ''}</div></div></a>`
           )
@@ -668,6 +740,7 @@ async function resync() {
 }
 
 function boardGone() {
+  leaveSandbox();
   closeAll();
   ls.set('cb-my-boards', ls.get('cb-my-boards', []).filter((b) => b.slug !== S.slug));
   $('#app').innerHTML = `<div class="empty-hint" style="margin-top:20vh"><div class="big">🗑️</div>
@@ -681,6 +754,7 @@ function newer(oldRow, row) {
 
 function onEvent(ev) {
   if (!ev || !S.board) return;
+  if (ev.type === 'canvas-cursor') return sandbox?.receiveCursor(ev);
   const { type, op } = ev;
   if (type === 'board') {
     if (op === 'DELETE') return boardGone();
@@ -744,9 +818,13 @@ function render() {
   let page = $('.board-page');
   if (!page) {
     $('#app').innerHTML = `<div class="board-page"><header class="board-head"></header><main class="board-body"></main></div>
-      <button class="fab" data-act="compose" title="글쓰기" aria-label="글쓰기">+</button>`;
+      <button class="fab" data-act="compose" title="글쓰기" aria-label="글쓰기"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg> 게시</button>`;
     page = $('.board-page');
   }
+  const canvas = b.layout === 'canvas';
+  if (!canvas && sandbox) leaveSandbox();
+  page.dataset.scheme = st.colorScheme === 'dark' ? 'dark' : 'light';
+  page.dataset.cardSize = st.cardSize === 'wide' ? 'wide' : 'standard';
   const photo = safeUrl(st.backgroundImage) && /^https?:/.test(st.backgroundImage) ? st.backgroundImage : '';
   page.className = `board-page font-${st.font}${bg.dark || photo ? ' dark' : ''}${photo ? ' photo-bg' : ''}`;
   page.style.background = photo ? `linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)), ${cssUrl(photo)} center/cover no-repeat` : bg.css;
@@ -756,21 +834,32 @@ function render() {
   const scheduled = [...S.posts.values()].filter((p) => p.approved && isScheduled(p)).length;
   const searchOpen = S.query || $('.bh-search input') === document.activeElement;
   $('.board-head').innerHTML = `
-    <a href="#/" class="icon-btn" title="처음으로" aria-label="처음으로" style="text-decoration:none">←</a>
-    <div class="bh-icon">${esc(b.icon)}</div>
-    <div class="bh-text"><div class="bh-title">${esc(b.title)}</div>${b.description ? `<div class="bh-desc">${esc(b.description)}</div>` : ''}</div>
+    <a href="#/" class="board-home" title="처음으로" aria-label="우리 보드 홈"><img src="assets/${canvas ? 'board' : 'wordmark'}.svg" alt="우리 보드"></a>
+    <div class="bh-text" data-wallpaper="${esc(st.background)}">
+      <div class="bh-status">
+        <span class="bh-icon">${esc(b.icon)}</span>
+        <span class="live" title="${S.live ? '실시간 연결됨' : '연결 중'}"><i class="live-dot ${S.live ? 'on' : ''}"></i><span class="t">${S.live ? '실시간' : '연결 중'}</span></span>
+        <span class="viewers" title="지금 보고 있는 사람">· <span class="n">${S.viewers || 1}</span>명</span>
+      </div>
+      <div class="bh-title">${esc(b.title)}</div>
+      ${b.description ? `<div class="bh-desc">${esc(b.description)}</div>` : ''}
+    </div>
     <div class="bh-actions">
-      <span class="live" title="${S.live ? '실시간 연결됨' : '연결 중'}"><i class="live-dot ${S.live ? 'on' : ''}"></i><span class="t">${S.live ? '실시간' : '연결 중'}</span></span>
-      <span class="viewers" title="지금 보고 있는 사람">👀 <span class="n">${S.viewers || 1}</span></span>
       ${isAdmin() && pending ? `<button class="pending-chip" data-act="scroll-pending">승인 대기 ${pending}</button>` : ''}
       ${isAdmin() && scheduled ? `<span class="pending-chip sched" title="예약된 글">🕒 예약 ${scheduled}</span>` : ''}
-      <span class="bh-search ${searchOpen ? 'open' : ''}"><input type="search" placeholder="보드에서 찾기" value="${esc(S.query)}" aria-label="보드에서 찾기" /></span>
-      <button class="icon-btn" data-act="search" title="찾기" aria-label="찾기">🔍</button>
-      <button class="icon-btn" data-act="slideshow" title="슬라이드쇼" aria-label="슬라이드쇼">▶️</button>
-      <button class="icon-btn" data-act="share" title="공유" aria-label="공유">🔗</button>
-      ${isAdmin() ? `<button class="icon-btn" data-act="settings" title="보드 설정" aria-label="보드 설정">⚙️</button>` : ''}
-      <button class="icon-btn" data-act="board-menu" title="더 보기" aria-label="더 보기">⋯</button>
-      ${loginHtml()}
+      ${canvas ? `<span class="sb-history">
+        <button class="icon-btn" data-sb-history="undo" title="실행 취소" aria-label="실행 취소"><svg class="ui-icon" aria-hidden="true"><use href="#sb-undo"/></svg></button>
+        <button class="icon-btn" data-sb-history="redo" title="다시 실행" aria-label="다시 실행"><svg class="ui-icon" aria-hidden="true"><use href="#sb-undo"/></svg></button>
+      </span>` : ''}
+      <span class="bh-search ${searchOpen ? 'open' : ''}"><input type="search" placeholder="게시물 검색" value="${esc(S.query)}" aria-label="보드에서 찾기" /></span>
+      <button class="icon-btn" data-act="search" title="찾기" aria-label="찾기"><svg class="ui-icon" aria-hidden="true"><use href="#i-search"/></svg></button>
+      <button class="icon-btn" data-act="slideshow" title="슬라이드쇼" aria-label="슬라이드쇼"><svg class="ui-icon" aria-hidden="true"><use href="#i-play"/></svg><span>슬라이드쇼</span></button>
+      <button class="icon-btn" data-act="share" title="공유" aria-label="공유"><svg class="ui-icon" aria-hidden="true"><use href="#i-share"/></svg><span>공유</span></button>
+      ${isAdmin() ? `<button class="icon-btn" data-act="settings" title="보드 설정" aria-label="보드 설정"><svg class="ui-icon" aria-hidden="true"><use href="#i-settings"/></svg></button>` : ''}
+      ${!canvas ? '<button class="icon-btn" data-act="activity" title="활동" aria-label="활동"><svg class="ui-icon" aria-hidden="true"><use href="#bh-bell"/></svg></button>' : ''}
+      ${document.fullscreenEnabled ? '<button class="icon-btn" data-act="board-full" title="전체 화면" aria-label="전체 화면"><svg class="ui-icon" aria-hidden="true"><use href="#bh-full"/></svg></button>' : ''}
+      <button class="icon-btn" data-act="board-menu" title="더 보기" aria-label="더 보기"><svg class="ui-icon" aria-hidden="true"><use href="#i-more"/></svg></button>
+      ${api.mode === 'demo' ? `<button class="user-chip" data-act="demo-name" title="내 이름" aria-label="내 이름">${avatarHtml(S.name || '나', '', 'ava sm')}</button>` : loginHtml()}
     </div>`;
   const si = $('.bh-search input');
   si.oninput = () => {
@@ -810,6 +899,7 @@ function renderBody() {
   });
   S.fresh.clear();
   if (b.layout === 'canvas') {
+    sandbox.bind();
     autoPlaceCanvas();
     bindCanvas();
     drawConnectors();
@@ -832,7 +922,7 @@ function filteredPosts() {
   const all = [...S.posts.values()];
   if (!q) return all;
   return all.filter((p) =>
-    [p.title, p.body, p.author_name, p.place, p.attachment?.name, p.attachment?.question, ...(p.attachment?.options || [])]
+    [p.title, bodyText(p), p.author_name, p.place, p.attachment?.name, p.attachment?.question, ...(p.attachment?.options || [])]
       .some((t) => String(t || '').toLowerCase().includes(q))
   );
 }
@@ -891,7 +981,7 @@ function emptyHint() {
   if (S.query) return `<div class="empty-hint"><div class="big">🔍</div>찾는 글이 없어요.</div>`;
   if (!canWrite()) return `<div class="empty-hint"><div class="big">📭</div>아직 글이 없어요.</div>`;
   return `<div class="empty-hint"><div class="big">👋</div><b>첫 글을 남겨 보세요!</b>
-    <p class="muted">오른쪽 아래 <b>+</b> 버튼을 누르면 글을 쓸 수 있어요.</p></div>`;
+    <p class="muted">오른쪽 <b>+ 게시</b> 버튼을 누르면 글을 쓸 수 있어요.</p></div>`;
 }
 
 function renderLayout() {
@@ -929,39 +1019,31 @@ function renderColumns(posts, rows = false) {
     .map((s) => {
       const list = sortedPosts(posts.filter((p) => p.section_id === s.id), true);
       return `<div class="column" data-section="${s.id}">
-        <div class="column-head"><span class="ch-title">${esc(s.title)}</span><span class="ch-count">${list.length}</span>
+        <div class="column-head"><span class="ch-title" title="${esc(s.title)}">${esc(s.title)}</span><span class="ch-count">${list.length}</span>
           ${writable && rows ? `<button class="btn small" data-act="compose" data-section="${s.id}">+ 글쓰기</button>` : ''}
-          ${isAdmin() ? `<button class="icon-btn" data-act="section-menu" data-id="${s.id}" aria-label="섹션 메뉴">⋯</button>` : ''}</div>
-        ${writable && !rows ? `<button class="column-add" data-act="compose" data-section="${s.id}">+ 글쓰기</button>` : ''}
-        <div class="column-body" data-drop="${s.id}">${list.map(postCard).join('')}</div>
+          ${isAdmin() ? `<button class="icon-btn" data-act="section-menu" data-id="${s.id}" aria-label="섹션 메뉴"><svg class="ui-icon" aria-hidden="true"><use href="#i-dots"/></svg></button>` : ''}</div>
+        ${writable && !rows ? `<button class="column-add" data-act="compose" data-section="${s.id}" aria-label="글쓰기"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></button>` : ''}
+        <div class="column-body" data-drop="${s.id}" data-scroll="section-${s.id}">${list.map(postCard).join('')}</div>
       </div>`;
     })
     .join('');
   const loose = sortedPosts(posts.filter((p) => !p.section_id || !S.sections.has(p.section_id)), true);
   const looseCol = loose.length
     ? `<div class="column" data-section=""><div class="column-head"><span class="ch-title">분류 안 됨</span><span class="ch-count">${loose.length}</span></div>
-        <div class="column-body" data-drop="">${loose.map(postCard).join('')}</div></div>`
+        <div class="column-body" data-drop="" data-scroll="section-loose">${loose.map(postCard).join('')}</div></div>`
     : '';
-  const add = isAdmin() ? `<div class="add-column"><button class="column-add" style="width:100%" data-act="add-section">+ 섹션 추가</button></div>` : '';
+  const add = isAdmin() ? `<div class="add-column"><button class="column-add" data-act="add-section">섹션 추가</button></div>` : '';
   return `<div class="${rows ? 'layout-rows' : 'layout-columns'}" data-scroll="columns">${cols}${looseCol}${add}</div>`;
 }
 
 function renderCanvas(posts) {
-  // 자리를 안 정한 글은 쓴 순서대로 바둑판처럼 놓아요 (반응이 생겨도 자리가 안 바뀌게).
-  const list = [...posts].sort((a, b) => a.created_at.localeCompare(b.created_at));
-  let i = 0;
-  const cards = list
-    .map((p) => {
-      if (p.x != null && p.y != null) return postCard(p, `left:${p.x}px;top:${p.y}px`);
-      const x = 40 + (i % 6) * 300;
-      const y = 40 + Math.floor(i / 6) * 260;
-      i++;
-      return postCard(p, `left:${x}px;top:${y}px`).replace('<article ', '<article data-auto="1" ');
-    })
-    .join('');
-  return `<div class="layout-canvas-wrap" data-scroll="canvas"><div class="layout-canvas">${cards}</div></div>${
-    posts.length ? '' : emptyHint()
-  }`;
+  sandbox ??= createSandbox({
+    S, api, isAdmin, isMine, isPublic, canWrite, canEdit, toolVisible, needLogin, loginNeededModal,
+    settings, localChange, toast, esc, errMsg, resync, render, scheduleRender, sortedSections,
+    settingsModal, shareModal, boardUrl, openPost, postCard, composer, uploadAttachment, drawPad,
+    commentsOf, randomHex, confirmDialog: async message => confirm(message),
+  });
+  return sandbox.html(posts);
 }
 
 function renderTimeline(posts) {
@@ -990,14 +1072,14 @@ function renderTable(posts) {
         return `<tr class="post ${p.approved ? '' : 'pending'} ${isScheduled(p) ? 'scheduled' : ''}" data-id="${p.id}" data-act="open-post">
           <td class="t-pin">${p.pinned ? '📌' : ''}${!p.approved ? '⏳' : ''}${isScheduled(p) ? '🕒' : ''}</td>
           ${secs ? `<td>${esc(S.sections.get(p.section_id)?.title || '')}</td>` : ''}
-          <td class="t-title"><span class="dot c-${esc(p.color || 'white')}"></span>${esc(p.title || '')}</td>
-          <td class="t-body">${esc((p.body || p.attachment?.question || '').replace(/\*\*|~~|(^|\s)\*|\*(\s|$)/g, '$1$2').slice(0, 140))}</td>
+          <td class="t-title"><button class="row-open" data-act="open-post" title="글 크게 보기"><span class="dot c-${esc(p.color || 'white')}"></span>${esc(p.title || '제목 없음')}</button></td>
+          <td class="t-body">${esc((bodyText(p) || p.attachment?.question || '').replace(/\*\*|~~|(^|\s)\*|\*(\s|$)/g, '$1$2').slice(0, 140))}</td>
           <td class="t-att">${attIcon(p.attachment)}</td>
           ${st.showAuthor ? `<td class="t-author">${p.author_name ? avatarHtml(p.author_name, p.author_avatar, 'ava xs') + ' ' + esc(p.author_name) : ''}</td>` : ''}
           <td class="t-time" title="${esc(fullDate(p.created_at))}">${timeAgo(p.created_at)}</td>
           ${st.reactions !== 'none' ? `<td>${rx}</td>` : ''}
           ${st.comments ? `<td>${commentsOf(p.id).length || ''}</td>` : ''}
-          ${canEditAny() ? `<td>${canEdit(p) ? '<button class="icon-btn" data-act="post-menu" aria-label="글 메뉴">⋯</button>' : ''}</td>` : ''}
+          ${canEditAny() ? `<td>${canEdit(p) ? '<button class="icon-btn" data-act="post-menu" aria-label="글 메뉴"><svg class="ui-icon" aria-hidden="true"><use href="#i-dots"/></svg></button>' : ''}</td>` : ''}
         </tr>`;
       })
       .join('')}</tbody></table></div>`;
@@ -1056,7 +1138,7 @@ function renderMap(body) {
       `<div class="map-pop">${thumb ? `<img src="${esc(thumb)}" alt="" />` : ''}
         ${p.place ? `<div class="mp-place">📍 ${esc(p.place)}</div>` : ''}
         ${p.title ? `<b>${esc(p.title)}</b>` : ''}
-        ${p.body ? `<div class="mp-body">${esc(p.body.slice(0, 120))}</div>` : ''}
+        ${bodyText(p) ? `<div class="mp-body">${esc(bodyText(p).slice(0, 120))}</div>` : ''}
         <button class="btn small primary" data-act="open-post-id" data-id="${p.id}">크게 보기</button></div>`,
       { maxWidth: 260 }
     );
@@ -1160,7 +1242,7 @@ function reactionsHtml(p) {
   const mine = S.myRx[p.id] || 0;
   if (!isPublic(p) || st.reactions === 'none') return '';
   if (st.reactions === 'like') {
-    return `<button class="rx-btn ${mine ? 'on' : ''}" data-act="react" data-v="${mine ? 0 : 1}" aria-label="좋아요">${mine ? '❤️' : '🤍'} ${r.count || 0}</button>`;
+    return `<button class="rx-btn ${mine ? 'on' : ''}" data-act="react" data-v="${mine ? 0 : 1}" aria-label="좋아요" aria-pressed="${!!mine}"><svg class="ui-icon" aria-hidden="true"><use href="#${mine || r.count ? 'i-heart' : 'i-smile'}"/></svg>${r.count || '<span class="sr">0</span>'}</button>`;
   }
   if (st.reactions === 'vote') {
     return `<button class="rx-btn up ${mine > 0 ? 'on' : ''}" data-act="react" data-v="${mine > 0 ? 0 : 1}" aria-label="찬성">👍 ${r.up || 0}</button>
@@ -1200,23 +1282,29 @@ function postCard(p, style = '') {
       isAdmin() ? `<button class="btn small primary" data-act="approve">승인</button>` : ''
     }</div>` : ''}
     ${p.approved && isScheduled(p) ? `<div class="pending-bar sched"><span>🕒 ${esc(fullDate(p.publish_at))}에 공개돼요</span></div>` : ''}
-    ${attachmentHtml(p.attachment, false, p)}
     <div class="post-inner" data-act="open-post">
       <div class="post-meta">
         ${p.pinned ? '<span class="pin" title="고정된 글">📌</span>' : ''}
-        ${st.showAuthor && p.author_name ? `${avatarHtml(p.author_name, p.author_avatar, 'ava xs')}<span class="author">${esc(p.author_name)}</span>` : ''}
-        ${st.showTime ? `<span class="time" title="${esc(fullDate(p.created_at))}">${timeAgo(p.created_at)}</span>` : ''}
-        <span class="spacer"></span>
-        ${canEdit(p) ? `<button class="icon-btn" data-act="post-menu" aria-label="글 메뉴">⋯</button>` : ''}
+        ${st.showAuthor && p.author_name ? avatarHtml(p.author_name, p.author_avatar, 'ava xs') : ''}
+        <div class="post-byline">
+          ${st.showAuthor && p.author_name ? `<span class="author">${esc(p.author_name)}</span>` : ''}
+          ${st.showTime ? `<span class="time" title="${esc(fullDate(p.created_at))}">${timeAgo(p.created_at)}</span>` : ''}
+        </div>
+        <button class="icon-btn open-detail" data-act="open-post" aria-label="글 크게 보기"><svg class="ui-icon" aria-hidden="true"><use href="#i-open"/></svg></button>
+        <button class="icon-btn" data-act="post-menu" aria-label="글 메뉴"><svg class="ui-icon" aria-hidden="true"><use href="#i-dots"/></svg></button>
       </div>
       ${p.title ? `<h3 class="post-title">${esc(p.title)}</h3>` : ''}
-      ${p.body ? `<div class="post-body clamp">${fmt(p.body)}</div>` : ''}
+    </div>
+    ${previewObject(p) || attachmentHtml(p.attachment, false, p)}
+    <div class="post-copy" data-act="open-post">
+      ${bodyText(p) ? `<div class="post-body clamp">${fmt(bodyText(p))}</div>` : ''}
       ${p.place ? `<div class="post-place">📍 ${esc(p.place)}</div>` : ''}
     </div>
     ${
       isPublic(p) && (st.reactions !== 'none' || st.comments)
         ? `<footer class="post-foot">${reactionsHtml(p)}${
-            st.comments ? `<button class="rx-btn comment-btn" data-act="open-post" aria-label="댓글">💬 ${n || ''}</button>` : ''
+            st.comments ? `<button class="rx-btn comment-btn" data-act="open-post" aria-label="댓글"><svg class="ui-icon" aria-hidden="true"><use href="#i-chat"/></svg> ${n}</button>
+              <button class="add-comment" data-act="open-post"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg> 댓글 추가</button>` : ''
           }</footer>`
         : ''
     }
@@ -1228,7 +1316,7 @@ function autoPlaceCanvas() {
   const area = $('.layout-canvas');
   const auto = [...area.querySelectorAll('.post[data-auto]')];
   if (!auto.length) return;
-  const cols = Math.max(1, Math.min(6, Math.floor((area.parentElement.clientWidth - 40) / 300) || 1));
+  const cols = Math.max(1, Math.min(6, Math.floor((area.clientWidth - 40) / 300) || 1));
   const heights = new Array(cols).fill(40);
   // 자리를 정한 글이 있는 곳은 피해요: 정한 글 아래부터 시작
   area.querySelectorAll('.post:not([data-auto])').forEach((el) => {
@@ -1302,8 +1390,9 @@ function bindCanvas() {
     let moved = false;
     // 움직이기 시작했을 때만 포인터를 붙잡아요. 그래야 그냥 누르면 글이 열려요.
     const move = (ev) => {
-      const dx = ev.clientX - startX;
-      const dy = ev.clientY - startY;
+      const scale = area.getBoundingClientRect().width / area.offsetWidth;
+      const dx = (ev.clientX - startX) / scale;
+      const dy = (ev.clientY - startY) / scale;
       if (!moved && Math.hypot(dx, dy) < 6) return;
       if (!moved) {
         moved = true;
@@ -1434,7 +1523,7 @@ function modal({ title, body, foot = '', wide = false, onClose }) {
   const back = document.createElement('div');
   back.className = 'modal-back';
   back.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-    <div class="modal-head"><h3>${title}</h3><button class="icon-btn" data-close aria-label="닫기">✕</button></div>
+    <div class="modal-head"><h3>${title}</h3><button class="icon-btn" data-close aria-label="닫기"><svg class="ui-icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
     <div class="modal-body">${body}</div>${foot ? `<div class="modal-foot">${foot}</div>` : ''}</div>`;
   const close = () => {
     back.remove();
@@ -1464,32 +1553,69 @@ function menu(anchor, items) {
   document.querySelectorAll('.menu').forEach((m) => m.remove());
   const el = document.createElement('div');
   el.className = 'menu';
-  el.innerHTML = items
+  const quick = ['section-menu', 'post-menu'].includes(anchor.dataset.act);
+  if (quick) el.classList.add('quick-menu', anchor.dataset.act);
+  const buttons = items
     .map((it, i) =>
-      it === '-' ? '<hr>' : it.label ? `<div class="menu-label">${esc(it.label)}</div>` : `<button data-i="${i}" class="${it.danger ? 'danger' : ''}">${it.text}</button>`
+      it === '-' ? '<hr>'
+        : it.label ? `<div class="menu-label">${esc(it.label)}</div>`
+        : it.palette ? `<div class="menu-colors" data-i="${i}" role="group" aria-label="카드 색">${it.palette}</div>`
+        : `<button data-i="${i}" class="${it.danger ? 'danger' : ''}">${it.text}</button>`
     )
     .join('');
+  el.innerHTML = anchor.dataset.act === 'board-menu'
+    ? `<details class="board-options" open>
+        <summary aria-label="추가 옵션 닫기"><svg class="ui-icon" aria-hidden="true"><use href="#i-close"/></svg>추가 옵션</summary>
+        <div class="option-list">${buttons}</div>
+      </details>`
+    : buttons;
   document.body.appendChild(el);
   const r = anchor.getBoundingClientRect();
   const w = el.offsetWidth;
   const h = el.offsetHeight;
-  el.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w)) + 'px';
-  el.style.top = (r.bottom + h + 8 > window.innerHeight ? Math.max(8, r.top - h - 4) : r.bottom + 4) + 'px';
+  const x = quick ? r.left + r.width / 2 + (anchor.dataset.act === 'post-menu' ? 18 : -1) : r.right - w;
+  const y = quick ? (h >= window.innerHeight * .8 ? 10 : r.top + r.height / 2 - 3.5)
+    : r.bottom + h + 8 > window.innerHeight ? r.top - h - 4 : r.bottom + 4;
+  el.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x)) + 'px';
+  el.style.top = Math.max(10, Math.min(window.innerHeight - h - 10, y)) + 'px';
+  const outside = (e) => {
+    if (!el.contains(e.target)) close();
+  };
+  function close() {
+    document.removeEventListener('pointerdown', outside);
+    el.remove();
+  }
   el.onclick = (e) => {
     const b = e.target.closest('[data-i]');
     if (!b) return;
-    el.remove();
-    items[+b.dataset.i].run();
+    const item = items[+b.dataset.i];
+    const color = e.target.closest('[data-color]')?.dataset.color;
+    if (item.palette && !color) return;
+    close();
+    if (color) item.run(color);
+    else item.run();
   };
-  setTimeout(() => {
-    const off = (e) => {
-      if (!el.contains(e.target)) {
-        el.remove();
-        document.removeEventListener('mousedown', off);
-      }
-    };
-    document.addEventListener('mousedown', off);
-  }, 0);
+  document.addEventListener('pointerdown', outside);
+  el.querySelector('.board-options')?.addEventListener('toggle', (e) => {
+    if (!e.target.open) {
+      close();
+      anchor.focus({ preventScroll: true });
+    }
+  });
+  el.onkeydown = (e) => {
+    if (e.key === 'Escape') {
+      e.stopPropagation();
+      close();
+      anchor.focus({ preventScroll: true });
+    }
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const choices = [...el.querySelectorAll('summary,button')];
+    const i = choices.indexOf(document.activeElement);
+    const next = (i + (e.key === 'ArrowUp' ? -1 : 1) + choices.length) % choices.length;
+    choices[e.key === 'Home' ? 0 : e.key === 'End' ? choices.length - 1 : next]?.focus();
+  };
+  el.querySelector('summary,button')?.focus({ preventScroll: true });
 }
 
 // ------------------------------------------------------------------
@@ -1520,7 +1646,11 @@ async function uploadAttachment(f, name) {
   return { type: kind, url, name: fname, mime: type || null, size: f.size };
 }
 
-function composer({ post = null, sectionId = null, at = null } = {}) {
+function composer({ post = null, sectionId = null, at = null, neighbor = null } = {}) {
+  if (readObject(post) && S.board.layout === 'canvas') return toast('샌드박스에서 개체를 선택해 편집해 주세요.');
+  // 다른 레이아웃에서 그리기 개체를 고치면 글자만 고치고 그리기 정보는 그대로 붙여 둬요.
+  const objTail = readObject(post) ? post.body.slice(post.body.lastIndexOf('<!--cb:canvas:1 ')) : '';
+  if (!post && !toolVisible('compose')) return toast('이 보드에서 글쓰기 도구는 꺼져 있어요.');
   if (!post && needLogin()) return loginNeededModal();
   if (!post && !canWrite()) return toast('지금은 글을 쓸 수 없어요.', true);
   const st = settings();
@@ -1532,7 +1662,7 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
   const secs = sortedSections();
   const lay = S.board.layout;
   const sectioned = lay === 'columns' || lay === 'rows';
-  const showSections = secs.length && (sectioned || st.useSections);
+  const showSections = lay !== 'canvas' && secs.length && (sectioned || st.useSections);
   const chosenSection = post?.section_id || sectionId || (sectioned ? secs[0]?.id : '') || '';
   const toLocal = (iso) => {
     if (!iso) return '';
@@ -1542,17 +1672,17 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
   };
   const tools = [
     ['upload', '📁', '파일 올리기'],
-    ['album', '🖼️', '사진 여러 장'],
-    ['camera', '📷', '카메라'],
-    ['draw', '✏️', '그리기'],
-    ['audio', '🎙️', '녹음'],
-    ['video', '🎥', '동영상 녹화'],
-    ['screen', '🖥️', '화면 녹화'],
     ['link', '🔗', '링크'],
+    ['camera', '📷', '카메라'],
+    ['video', '🎥', '동영상 녹화'],
+    ['audio', '🎙️', '녹음'],
+    ['screen', '🖥️', '화면 녹화'],
+    ['draw', '✏️', '그리기'],
+    ['poll', '📊', '투표'],
+    ['album', '🖼️', '사진 앨범'],
     ['images', '🔍', '이미지 검색'],
     ['gif', '🎞️', 'GIF 검색'],
-    ['youtube', '▶️', '유튜브'],
-    ['poll', '📊', '투표'],
+    ['youtube', '▶️', 'YouTube'],
     ['place', '📍', '위치'],
   ];
 
@@ -1560,48 +1690,76 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
     title: editing ? '글 고치기' : '새 글',
     wide: true,
     body: `
-      ${st.showAuthor && !editing ? (S.user
+      <div class="cp-heading">
+        <input type="text" id="cp-title" class="title-input" maxlength="200" placeholder="제목" aria-label="제목" value="${esc(post?.title || '')}" />
+        ${st.showAuthor && !editing ? (S.user
         ? `<div class="field as-user">${avatarHtml(userName(), userAvatar(), 'ava sm')}<span><b>${esc(userName())}</b> 이름으로 올라가요</span></div>`
-        : `<div class="field"><label for="cp-name">이름</label>
-        <input type="text" id="cp-name" maxlength="40" placeholder="이름이나 별명 (선택)" value="${esc(S.name)}" /></div>`) : ''}
-      <div class="field"><input type="text" id="cp-title" class="title-input" maxlength="200" placeholder="제목" value="${esc(post?.title || '')}" /></div>
-      <div class="field">
-        <div class="fmt-bar" id="cp-fmt">
-          <button type="button" data-wrap="**" title="굵게"><b>B</b></button>
-          <button type="button" data-wrap="*" title="기울임"><i>I</i></button>
-          <button type="button" data-wrap="~~" title="취소선"><s>S</s></button>
-          <button type="button" data-list="1" title="목록">• 목록</button>
-        </div>
-        <textarea id="cp-body" maxlength="5000" placeholder="내용을 써 주세요">${esc(post?.body || '')}</textarea></div>
-      <div class="att-preview" id="cp-att"></div>
-      <div class="loc-preview" id="cp-loc"></div>
-      <div class="field"><span class="label">첨부하기</span>
-        <div class="att-grid" id="cp-tools">${tools
-          .map(([k, i, t]) => `<button type="button" data-tool="${k}"><span>${i}</span>${t}</button>`)
-          .join('')}</div>
-        <input type="file" id="cp-file" class="sr" />
-        <input type="file" id="cp-files" class="sr" accept="image/*" multiple />
-        <input type="file" id="cp-cam" class="sr" accept="image/*" capture="environment" />
-        <div id="cp-link-row" class="copy-row hidden" style="margin-top:8px">
-          <input type="url" id="cp-link" placeholder="https:// 링크나 유튜브 주소" /><button type="button" class="btn small" id="cp-link-ok">넣기</button></div>
+        : `<div class="field"><label class="sr" for="cp-name">이름</label>
+        <input type="text" id="cp-name" maxlength="40" placeholder="이름 (선택)" value="${esc(S.name)}" /></div>`) : ''}
       </div>
-      ${showSections ? `<div class="field"><label for="cp-section">섹션</label><select id="cp-section">
+      <div class="att-preview" id="cp-att" aria-live="polite"></div>
+      <div class="loc-preview" id="cp-loc"></div>
+      <div id="cp-tools">
+        <div class="cp-quick" role="group" aria-label="첨부하기">
+          <button type="button" data-tool="upload" title="파일 올리기" aria-label="파일 올리기"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-upload"/></svg></button>
+          <button type="button" data-tool="camera" title="카메라" aria-label="카메라"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M4 6h3l2-3h6l2 3h3q2 0 2 2v11q0 2-2 2H4q-2 0-2-2V8q0-2 2-2ZM7 13a5 5 0 1 0 10 0a5 5 0 1 0-10 0Zm1.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0Z"/></svg></button>
+          <button type="button" data-tool="album" title="사진 여러 장" aria-label="사진 여러 장"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill-rule="evenodd"><path fill="currentColor" stroke="none" d="M3 20l7-8 4 4 2-2 5 6v1H3ZM16 2l2 4 4 2-4 2-2 4-2-4-4-2 4-2Z"/><circle cx="6" cy="9" r="1.4" fill="currentColor"/></svg></button>
+          <button type="button" data-tool="link" title="링크" aria-label="링크"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-link"/></svg></button>
+          <button type="button" data-tool="images" title="이미지 검색" aria-label="이미지 검색"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-images"/></svg></button>
+          <button type="button" popovertarget="cp-all-tools" aria-label="모든 도구">모든<br />도구</button>
+        </div>
+        <div id="cp-all-tools" popover role="dialog" aria-label="모든 도구">
+          <div class="cp-tool-head">
+            <button type="button" class="icon-btn" popovertarget="cp-all-tools" popovertargetaction="hide" aria-label="모든 도구 닫기"><svg class="ui-icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+            <div id="cp-link-row" class="copy-row hidden">
+              <input type="url" id="cp-link" aria-label="링크나 유튜브 주소" placeholder="링크나 유튜브 URL 붙여넣기" autofocus />
+              <button type="button" class="icon-btn" id="cp-link-ok" title="링크 넣기" aria-label="링크 넣기" popovertarget="cp-all-tools" popovertargetaction="hide"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+            </div>
+          </div>
+          <div class="att-grid">${tools
+            .map(([k, i, t]) => `<button type="button" data-tool="${k}" popovertarget="cp-all-tools" popovertargetaction="hide"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-${k}"/></svg>${t}</button>`)
+            .join('')}</div>
+        </div>
+        <p class="cp-hint">다음 항목을 추가하세요. 이미지, 비디오, 오디오, 링크 또는 파일.</p>
+        <input type="file" id="cp-file" class="sr" tabindex="-1" aria-label="첨부 파일" />
+        <input type="file" id="cp-files" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" multiple />
+        <input type="file" id="cp-cam" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" capture="environment" />
+      </div>
+      <textarea id="cp-body" maxlength="5000" placeholder="환상적인 내용을 적어보세요…" aria-label="내용">${esc(post ? bodyText(post) : '')}</textarea>
+      <div class="cp-options">
+        <details class="cp-palette"><summary>카드 색</summary>
+          <div class="color-pick" id="cp-colors">${Object.entries(COLORS)
+          .map(([k, v]) => `<button type="button" data-c="${k}" class="${k === color ? 'on' : ''}" style="background:${v}" aria-label="${k}"></button>`)
+          .join('')}</div>
+        </details>
+        ${showSections ? `<div class="field cp-section"><label class="sr" for="cp-section">섹션</label><select id="cp-section">
         ${sectioned ? '' : '<option value="">선택 안 함</option>'}
         ${secs.map((s) => `<option value="${s.id}" ${s.id === chosenSection ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}
         </select></div>` : ''}
-      <div class="field"><span class="label">카드 색</span>
-        <div class="color-pick" id="cp-colors">${Object.entries(COLORS)
-          .map(([k, v]) => `<button type="button" data-c="${k}" class="${k === color ? 'on' : ''}" style="background:${v}" aria-label="${k}"></button>`)
-          .join('')}</div></div>
-      ${isAdmin() ? `<details class="field admin-opts" ${post?.pinned || post?.publish_at ? 'open' : ''}><summary>선생님 옵션</summary>
+        ${isAdmin() ? `<details class="field admin-opts" ${post?.pinned || post?.publish_at ? 'open' : ''}><summary aria-label="선생님 맞춤 설정">맞춤 설정</summary>
         <label class="switch-row"><span class="sw-text"><b>📌 맨 위에 고정</b><span>이 글을 항상 맨 앞에 보여요</span></span>
           <span class="toggle"><input type="checkbox" id="cp-pin" ${post?.pinned ? 'checked' : ''}/><span></span></span></label>
         <div class="field"><label for="cp-when">🕒 예약 게시 (비우면 바로 공개)</label>
           <input type="datetime-local" id="cp-when" value="${esc(toLocal(post?.publish_at))}" /></div></details>` : ''}
+      </div>
       ${st.approval && !isAdmin() && !editing ? `<p class="muted">✋ 이 보드는 선생님이 확인한 뒤에 글이 보여요.</p>` : ''}`,
-    foot: `<button class="btn" data-close>취소</button><button class="btn primary" id="cp-go">${editing ? '저장' : '올리기'}</button>`,
+    foot: `<div class="fmt-bar" id="cp-fmt">
+          <button type="button" data-wrap="**" title="굵게" aria-label="굵게"><b>B</b></button>
+          <button type="button" data-wrap="*" title="기울임" aria-label="기울임"><i>I</i></button>
+          <button type="button" data-wrap="~~" title="취소선" aria-label="취소선"><s>S</s></button>
+          <button type="button" data-list="1" title="목록" aria-label="목록"><svg class="ui-icon" aria-hidden="true"><use href="#cp-list"/></svg></button>
+        </div>
+      <button class="btn" data-close>취소</button>
+      <button class="btn primary" id="cp-go">${editing ? '저장' : '게시'}</button>`,
   });
   m.querySelector('.modal').classList.add('composer');
+  if (lay === 'canvas') {
+    m.querySelectorAll('[data-tool]').forEach(el => {
+      if (!toolVisible(el.dataset.tool)) el.remove();
+    });
+    if (!toolVisible('link')) $('#cp-link-row',m).hidden = true;
+    if (!tools.some(([k]) => toolVisible(k))) $('#cp-tools',m).hidden = true;
+  }
 
   const setAtt = (a) => {
     att = a;
@@ -1680,6 +1838,7 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
     m.querySelectorAll('#cp-colors button').forEach((x) => x.classList.toggle('on', x === b));
   };
   const addLink = () => {
+    if (!toolVisible('link')) return;
     let u = $('#cp-link', m).value.trim();
     if (!u) return;
     if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
@@ -1739,6 +1898,7 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
     const f = [...(e.clipboardData?.files || [])][0];
     if (f) {
       e.preventDefault();
+      if (!toolVisible('upload')) return;
       uploadFile(f);
     }
   });
@@ -1748,6 +1908,7 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
     const f = e.dataTransfer?.files?.[0];
     if (f) {
       e.preventDefault();
+      if (!toolVisible('upload')) return;
       uploadFile(f);
     }
   });
@@ -1760,7 +1921,7 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
     const body = $('#cp-body', m).value.trim();
     if (!title && !body && !att) return toast('내용을 써 주세요.', true);
     const sectionSel = $('#cp-section', m);
-    const section_id = sectionSel ? sectionSel.value || null : post?.section_id || null;
+    const section_id = sectionSel ? sectionSel.value || null : post?.section_id || (lay === 'canvas' ? sandbox?.pages.id : null) || null;
     const extra = {};
     if (isAdmin()) {
       extra.pinned = !!$('#cp-pin', m)?.checked;
@@ -1771,7 +1932,9 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
     e.target.disabled = true;
     try {
       if (editing) {
-        const row = await api.updatePost(post.id, S.token, { title, body, attachment: att, color, section_id, ...where, ...extra }, S.adminKey);
+        const full = objTail ? (body ? body + '\n' : '') + objTail : body;
+        if (full.length > 5000) throw new Error('글이 너무 길어요. 조금 줄여 주세요.');
+        const row = await api.updatePost(post.id, S.token, { title, body: full, attachment: att, color, section_id, ...where, ...extra }, S.adminKey);
         localChange({ type: 'post', op: 'UPSERT', row });
         if (!row.approved && post.approved) toast('고운 말로 다시 써 주세요. 선생님이 확인한 뒤 다시 보여요.', true);
       } else {
@@ -1783,15 +1946,18 @@ function composer({ post = null, sectionId = null, at = null } = {}) {
         const payload = { title, body, attachment: att, color, section_id, author_name: S.name, ...where, ...extra };
         if (lay === 'canvas') {
           const wrap = $('.layout-canvas-wrap');
+          const stage = $('.layout-canvas');
+          const scale = stage ? stage.getBoundingClientRect().width / stage.offsetWidth : 1;
           const pos = at && at.x != null ? at : {
-            x: Math.round((wrap?.scrollLeft || 0) + Math.random() * Math.max(40, (wrap?.clientWidth || 600) - 320)),
-            y: Math.round((wrap?.scrollTop || 0) + 30 + Math.random() * 120),
+            x: Math.round((wrap?.scrollLeft || 0)/scale + Math.random() * Math.max(40, (wrap?.clientWidth || 600)/scale - 320)),
+            y: Math.round((wrap?.scrollTop || 0)/scale + 30 + Math.random() * 120),
           };
           Object.assign(payload, { x: pos.x, y: pos.y });
         }
         if (sectioned || lay === 'timeline') {
           const sib = [...S.posts.values()].filter((p) => lay === 'timeline' || (p.section_id || null) === section_id);
-          payload.position = sib.length ? Math.max(...sib.map((p) => p.position)) + 1 : Date.now() / 1000;
+          const insertAt = neighbor && nextTo(sib.sort((a, b) => a.position - b.position), neighbor.id, neighbor.direction);
+          payload.position = insertAt ?? (sib.length ? Math.max(...sib.map((p) => p.position)) + 1 : Date.now() / 1000);
         }
         const row = await api.createPost(S.slug, S.token, payload, S.adminKey);
         localChange({ type: 'post', op: 'UPSERT', row });
@@ -1961,15 +2127,15 @@ function recorder(kind, done) {
 function drawPad(done) {
   const PENS = ['#1f2430', '#ef4b4b', '#f59f00', '#2fb344', '#3b5bfd', '#9b59f6', '#ff6eb4', '#8a5a2b', '#ffffff'];
   const m = modal({
-    title: '✏️ 그리기',
+    title: '그리기',
     wide: true,
     body: `<div class="draw">
       <div class="draw-tools">
-        <div class="pens">${PENS.map((c, i) => `<button type="button" data-pen="${c}" class="${i ? '' : 'on'}" style="background:${c}" aria-label="색 ${i + 1}"></button>`).join('')}</div>
-        <div class="seg" id="dw-size"><button type="button" data-size="3">가늘게</button><button type="button" data-size="7" class="on">보통</button><button type="button" data-size="16">굵게</button></div>
-        <button type="button" class="btn small" id="dw-eraser">🧽 지우개</button>
-        <button type="button" class="btn small" id="dw-undo">↩️ 되돌리기</button>
-        <button type="button" class="btn small" id="dw-clear">🗑️ 모두 지우기</button>
+        <div class="pens">${PENS.map((c, i) => `<button type="button" data-pen="${c}" class="${i ? '' : 'on'}" style="background:${c}" aria-label="${['검정', '빨강', '주황', '초록', '파랑', '보라', '분홍', '갈색', '하양'][i]}"></button>`).join('')}</div>
+        <div class="seg" id="dw-size"><button type="button" data-size="3" title="가늘게" aria-label="가늘게">가늘게</button><button type="button" data-size="7" title="보통" aria-label="보통" class="on">보통</button><button type="button" data-size="16" title="굵게" aria-label="굵게">굵게</button></div>
+        <button type="button" class="btn small" id="dw-eraser" title="지우개" aria-label="지우개"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 19H6l-3-3a2 2 0 0 1 0-3L14 2a2 2 0 0 1 3 0l5 5a2 2 0 0 1 0 3L12 20H6M8 8l8 8m-6 4h12"/></svg></button>
+        <button type="button" class="btn small" id="dw-undo" title="되돌리기" aria-label="되돌리기"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 3 9l5 5M3 9h12a5 5 0 0 1 0 10h-4"/></svg></button>
+        <button type="button" class="btn small" id="dw-clear" title="모두 지우기" aria-label="모두 지우기"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-trash"/></svg></button>
       </div>
       <canvas id="dw-canvas" width="1200" height="800"></canvas></div>`,
     foot: `<button class="btn" data-close>취소</button><button class="btn primary" id="dw-done">넣기</button>`,
@@ -2273,13 +2439,13 @@ function drawPostDetail(m, first) {
   const comments = commentsOf(p.id);
   const vid = $('.post-video iframe', pd);
   const card = `<article class="post c-${p.color || 'white'}" data-id="${p.id}">
-      ${vid && !first ? '' : attachmentHtml(p.attachment, true, p)}
+      ${vid && !first ? '' : previewObject(p) || attachmentHtml(p.attachment, true, p)}
       <div class="post-inner">
         <div class="post-meta">${p.pinned ? '<span class="pin">📌</span>' : ''}${st.showAuthor && p.author_name ? `${avatarHtml(p.author_name, p.author_avatar, 'ava xs')}<span class="author">${esc(p.author_name)}</span>` : ''}
           <span class="time">${esc(fullDate(p.created_at))}</span><span class="spacer"></span>
-          ${canEdit(p) ? `<button class="icon-btn" data-act="post-menu" aria-label="글 메뉴">⋯</button>` : ''}</div>
+          <button class="icon-btn" data-act="post-menu" aria-label="글 메뉴"><svg class="ui-icon" aria-hidden="true"><use href="#i-dots"/></svg></button></div>
         ${p.title ? `<h3 class="post-title">${esc(p.title)}</h3>` : ''}
-        ${p.body ? `<div class="post-body">${fmt(p.body)}</div>` : ''}
+        ${bodyText(p) ? `<div class="post-body">${fmt(bodyText(p))}</div>` : ''}
         ${p.place || p.lat != null ? `<a class="post-place" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=16/${p.lat}/${p.lng}">📍 ${esc(p.place || '지도에서 보기')}</a>` : ''}
       </div>
       ${isPublic(p) && st.reactions !== 'none' ? `<footer class="post-foot">${reactionsHtml(p)}</footer>` : ''}
@@ -2288,8 +2454,8 @@ function drawPostDetail(m, first) {
     ? `<div class="comment-form"><button type="button" class="btn google-btn" data-act="login"><span class="g">G</span> 구글로 로그인하고 댓글 달기</button></div>`
     : st.frozen ? '' : `<form class="comment-form" data-form="comment">
           ${S.user ? `<div class="cf-row as-user">${avatarHtml(userName(), userAvatar(), 'ava xs')} <b>${esc(userName())}</b></div>`
-            : `<div class="cf-row"><input type="text" id="cm-name" maxlength="40" placeholder="이름 (선택)" value="${esc(S.name)}" /></div>`}
-          <textarea id="cm-body" maxlength="1000" placeholder="댓글을 남겨 주세요"></textarea>
+            : `<div class="cf-row"><input type="text" id="cm-name" aria-label="이름" maxlength="40" placeholder="이름 (선택)" value="${esc(S.name)}" /></div>`}
+          <textarea id="cm-body" aria-label="댓글" maxlength="1000" placeholder="댓글을 남겨 주세요"></textarea>
           <div style="text-align:right"><button class="btn primary small">댓글 달기</button></div>
         </form>`;
   const commentsHtml = st.comments && isPublic(p)
@@ -2331,7 +2497,7 @@ function drawPostDetail(m, first) {
 
 function settingsModal() {
   const b = S.board;
-  const st = settings();
+  const st = { colorScheme: 'light', cardSize: 'standard', ...settings() };
   const draft = { title: b.title, description: b.description, icon: b.icon, layout: b.layout, settings: { ...st } };
   const sw = (key, title, sub) => `<label class="switch-row"><span class="sw-text"><b>${title}</b><span>${sub}</span></span>
       <span class="toggle"><input type="checkbox" data-sw="${key}" ${st[key] ? 'checked' : ''}/><span></span></span></label>`;
@@ -2339,39 +2505,206 @@ function settingsModal() {
     `<div class="seg" data-seg="${key}">${opts.map(([v, t]) => `<button type="button" data-v="${v}" class="${String(key === 'layout' ? b.layout : st[key]) === v ? 'on' : ''}">${t}</button>`).join('')}</div>`;
 
   const m = modal({
-    title: '보드 설정',
+    title: '설정',
     wide: true,
     body: `
-      <div class="field"><label for="st-title">제목</label><input type="text" id="st-title" maxlength="200" value="${esc(b.title)}" /></div>
-      <div class="field"><label for="st-desc">설명</label><input type="text" id="st-desc" maxlength="1000" value="${esc(b.description)}" /></div>
-      <div class="field"><label for="st-icon">아이콘 (이모지)</label><input type="text" id="st-icon" maxlength="16" value="${esc(b.icon)}" style="max-width:120px" /></div>
-      <div class="field"><span class="label">레이아웃</span>${seg('layout', Object.entries(LAYOUTS).map(([k, v]) => [k, v.icon + ' ' + v.name]))}</div>
-      <div class="field"><span class="label">배경</span>
-        <div class="bg-pick" id="st-bg">${Object.entries(BACKGROUNDS)
-          .map(([k, v]) => `<button type="button" class="${k === st.background ? 'on' : ''}" data-bg="${k}" style="background:${v.css}" title="${k}"></button>`)
-          .join('')}</div></div>
-      <div class="field"><span class="label">배경 사진</span>
-        <div class="bg-photo">${st.backgroundImage ? `<img src="${esc(safeUrl(st.backgroundImage))}" alt="" id="st-photo-img" />` : '<span class="muted" id="st-photo-img">없음</span>'}
-          <label class="btn small">🖼️ 사진 올리기<input type="file" accept="image/*" id="st-photo" class="sr" /></label>
-          <button type="button" class="btn small" id="st-photo-x">빼기</button></div></div>
-      <div class="field"><span class="label">글꼴</span>${seg('font', [['sans', '기본'], ['serif', '명조'], ['hand', '손글씨'], ['mono', '고정폭']])}</div>
-      <div class="field"><span class="label">반응</span>${seg('reactions', [['like', '❤️ 좋아요'], ['vote', '👍 찬반'], ['star', '⭐ 별점'], ['grade', '💯 점수 (선생님만)'], ['none', '없음']])}
-        <span class="muted" style="font-size:12px">반응 종류를 바꾸면 지금까지의 반응은 지워져요.</span></div>
-      <div class="field"><span class="label">글 순서 (담벼락, 그리드, 스트림)</span>${seg('sort', [['new', '새 글 먼저'], ['old', '먼저 쓴 글 먼저'], ['popular', '인기순']])}</div>
-      <div class="field">
-        ${sw('comments', '댓글', '글마다 댓글을 달 수 있어요')}
-        ${sw('approval', '선생님 승인 후 공개', '학생 글은 선생님이 승인해야 모두에게 보여요')}
-        ${sw('showAuthor', '작성자 이름 보이기', '글과 댓글에 이름을 적고 보여 줘요')}
-        ${sw('showTime', '쓴 시간 보이기', '카드에 "3분 전" 같은 시간을 보여 줘요')}
-        ${api.auth.available ? sw('loginRequired', '구글 로그인한 사람만 참여', '글, 댓글, 반응, 투표를 하려면 구글로 로그인해야 해요') : ''}
-        ${sw('filter', '나쁜 말 거르기', '욕설이 들어간 글은 선생님 확인 뒤에 보이고, 댓글은 막아요')}
-        ${sw('useSections', '섹션으로 묶기', '담벼락, 그리드, 스트림에서도 섹션별로 모아 보여요')}
-        ${sw('locked', '글쓰기 잠그기', '선생님만 글을 쓸 수 있어요 (보기, 반응, 댓글은 가능)')}
-        ${sw('frozen', '🧊 보드 얼리기', '아무도 글, 댓글, 반응을 더할 수 없어요. 보기만 돼요')}
-      </div>
-      ${b.layout !== 'columns' && b.layout !== 'rows' ? `<div class="field"><span class="label">섹션</span><button class="btn small" type="button" id="st-secs">섹션 관리</button></div>` : ''}`,
+      <section class="st-group" data-label="머리글">
+        <h4>머리글</h4>
+        <div class="panel-block">
+          <div class="field"><label for="st-title">제목</label><input type="text" id="st-title" maxlength="200" value="${esc(b.title)}" /></div>
+          <div class="field"><label for="st-desc">설명</label><input type="text" id="st-desc" placeholder="보드 설명을 적어 주세요" maxlength="1000" value="${esc(b.description)}" /></div>
+          <div class="field"><label for="st-icon">아이콘</label><input type="text" id="st-icon" placeholder="없음" maxlength="16" value="${esc(b.icon)}" /></div>
+        </div>
+      </section>
+      <section class="st-group" data-label="디자인">
+        <h4>디자인</h4>
+        <div class="panel-block">
+          <div class="field st-picker">
+            <label><input type="checkbox" class="sr" aria-controls="st-bg" />배경 화면<span class="sr"> 선택지 펼치기</span></label>
+            <div class="bg-pick" id="st-bg">${Object.entries(BACKGROUNDS)
+              .map(([k, v]) => `<button type="button" class="${k === st.background ? 'on' : ''}" data-bg="${k}" style="background:${v.css}" title="${k}"></button>`)
+              .join('')}</div></div>
+          <div class="field"><span class="label">색상 구성</span>${seg('colorScheme', [['dark', '다크'], ['light', '라이트']])}</div>
+          <div class="field"><span class="label">글꼴</span>${seg('font', [['sans', '기본'], ['serif', '명조'], ['hand', '손글씨'], ['mono', '고정폭']])}</div>
+          <div class="field"><span class="label">게시물 크기</span>${seg('cardSize', [['standard', '표준'], ['wide', '넓게']])}</div>
+        </div>
+      </section>
+      <section class="st-group" data-label="레이아웃">
+        <h4>레이아웃</h4>
+        <div class="panel-block">
+          <div class="field st-picker">
+            <label><input type="checkbox" class="sr" />형식<span class="sr"> 선택지 펼치기</span><small>게시물의 배치 방식을 선택하세요.</small></label>
+            ${seg('layout', Object.entries(LAYOUTS).map(([k, v]) => [k, v.name]))}
+          </div>
+        </div>
+        <div class="panel-block">
+          <div class="field"><span class="label">글 순서 <small>담벼락, 그리드, 스트림</small></span>${seg('sort', [['new', '새 글 먼저'], ['old', '먼저 쓴 글 먼저'], ['popular', '인기순']])}</div>
+          ${sw('useSections', '섹션으로 묶기', '담벼락, 그리드, 스트림에서도 섹션별로 모아 보여요')}
+          ${b.layout !== 'columns' && b.layout !== 'rows' ? `<div class="field"><span class="label">섹션</span><button class="btn small" type="button" id="st-secs">섹션 관리</button></div>` : ''}
+        </div>
+      </section>
+      <section class="st-group" data-label="게시물">
+        <h4>게시물</h4>
+        <div class="panel-block">
+          ${sw('showAuthor', '작성자 이름 보이기', '글과 댓글에 이름을 적고 보여 줘요')}
+          ${sw('showTime', '쓴 시간 보이기', '카드에 "3분 전" 같은 시간을 보여 줘요')}
+        </div>
+      </section>
+      <section class="st-group" data-label="참여도">
+        <h4>참여도</h4>
+        <div class="panel-block">
+          ${sw('comments', '댓글', '글마다 댓글을 달 수 있어요')}
+          <div class="field"><span class="label">반응</span>${seg('reactions', [['like', '❤️ 좋아요'], ['vote', '👍 찬반'], ['star', '⭐ 별점'], ['grade', '💯 점수 (선생님만)'], ['none', '없음']])}
+            <span class="muted" style="font-size:12px">반응 종류를 바꾸면 지금까지의 반응은 지워져요.</span></div>
+        </div>
+      </section>
+      <section class="st-group" data-label="콘텐츠">
+        <h4>콘텐츠</h4>
+        <div class="panel-block">
+          ${sw('approval', '선생님 승인 후 공개', '학생 글은 선생님이 승인해야 모두에게 보여요')}
+          ${sw('filter', '나쁜 말 거르기', '욕설이 들어간 글은 선생님 확인 뒤에 보이고, 댓글은 막아요')}
+        </div>
+      </section>
+      <section class="st-group" data-label="고급">
+        <h4>고급</h4>
+        <div class="panel-block">
+          <div class="field"><label for="st-url">URL</label>
+            <div class="copy-row"><input type="text" readonly id="st-url" value="${esc(boardUrl())}"><button class="btn small" type="button" id="st-copy">복사</button></div>
+          </div>
+          <div class="field"><span class="label">배경 사진</span>
+            <div class="bg-photo">${st.backgroundImage ? `<img src="${esc(safeUrl(st.backgroundImage))}" alt="" id="st-photo-img" />` : '<span class="muted" id="st-photo-img">없음</span>'}
+              <label class="btn small">사진 올리기<input type="file" accept="image/*" id="st-photo" class="sr" /></label>
+              <button type="button" class="btn small" id="st-photo-x">빼기</button></div></div>
+
+          ${api.auth.available ? sw('loginRequired', '구글 로그인한 사람만 참여', '글, 댓글, 반응, 투표를 하려면 구글로 로그인해야 해요') : ''}
+          ${sw('locked', '글쓰기 잠그기', '선생님만 글을 쓸 수 있어요 (보기, 반응, 댓글은 가능)')}
+          ${sw('frozen', '보드 얼리기', '방문자는 글을 읽을 수만 있어요.')}
+        </div>
+      </section>`,
     foot: `<button class="btn" data-close>취소</button><button class="btn primary" id="st-save">저장</button>`,
   });
+
+  if (b.layout === 'canvas') {
+    const shell = $('.modal', m);
+    const body = $('.modal-body', m);
+    shell.classList.add('canvas-config');
+    // 기존 필드와 저장 로직은 재사용하고 샌드박스의 다섯 묶음으로 정리합니다.
+    const [, design, layout, posts, participation, content, advanced] = body.querySelectorAll('.st-group');
+    const pageKey = sandbox?.pages.id || 'first';
+    const papers = {
+      plain: '빈 페이지', white: '흰색', cream: '크림', rose: '분홍', green: '민트',
+      blue: '하늘', purple: '보라', dark: '칠판', dots: '점선', lines: '줄 노트', grid: '모눈', sunset: '노을',
+    };
+    const select = (id, title, values, active) => `<label class="switch-row">${title}<select id="${id}">
+      ${Object.entries(values).map(([k,name]) => `<option value="${k}" ${k === active ? 'selected' : ''}>${name}</option>`).join('')}
+    </select></label>`;
+    const theme = document.createElement('section');
+    theme.className = 'st-group';
+    theme.dataset.label = '테마';
+    theme.innerHTML = `<h4>테마</h4>
+      <div class="panel-block">
+        ${select('canvas-font', '글꼴', { sans:'기본', serif:'명조', hand:'손글씨', mono:'고정폭' }, st.font)}
+        ${select('canvas-paper', '카드 배경', papers, st.canvasPageBackgrounds?.[pageKey] || 'plain')}
+      </div>`;
+    $('#canvas-font', theme).onchange = e => { draft.settings.font = e.target.value; };
+    $('#canvas-paper', theme).onchange = e => {
+      draft.settings.canvasPageBackgrounds = { ...settings().canvasPageBackgrounds, [pageKey]: e.target.value };
+    };
+    const more = document.createElement('details');
+    more.className = 'canvas-extra';
+    more.innerHTML = '<summary>기타 설정</summary>';
+    const extra = document.createElement('div');
+    extra.className = 'panel-block';
+    const moveField = selector => extra.append($(selector, body).closest('.field'));
+    moveField('#st-desc');
+    moveField('[data-seg=colorScheme]');
+    moveField('[data-seg=cardSize]');
+    $('[data-seg=font]', body).closest('.field').remove();
+    posts.dataset.label = '공동작업';
+    $('h4', posts).textContent = '공동작업';
+    extra.append($('[data-sw=showTime]', posts).closest('label'), $('[data-sw=showAuthor]', posts).closest('label'));
+    $('.panel-block', posts).innerHTML = sw('canvasCursors', '커서', '편집 중인 사람의 커서와 레이저를 이름 없이 표시해요.');
+    more.append(extra, layout, participation, advanced);
+    for (const group of [layout, participation, advanced]) group.classList.remove('st-group');
+    content.append(more);
+    design.after(theme);
+    const tools = document.createElement('div');
+    tools.className = 'panel-block canvas-tools-entry';
+    tools.innerHTML = `<button type="button" class="switch-row" aria-haspopup="dialog" aria-controls="canvas-tool-view">
+      <span class="sw-text"><b>허용되는 도구</b><span>학생 화면의 표시만 바꿔요. 권한은 유지돼요.</span></span>
+      <span id="canvas-tool-count"></span></button>`;
+    $('h4', content).after(tools);
+
+    const groups = [
+      [['laser','포인터'], ['pen','그리기'], ['text','텍스트'], ['note','메모'], ['shape','도형'], ['arrow','커넥터']],
+      [['compose','게시물'], ['upload','업로드'], ['link','링크'], ['image','이미지 올리기']],
+      [['camera','카메라'], ['video','비디오 레코더'], ['audio','오디오 레코더'], ['screen','화면 녹화']],
+      [['poll','투표'], ['album','사진 여러 장'], ['draw','게시물에 그림 첨부'], ['paint','그림을 그려 이미지로 넣기']],
+      [['images','이미지 검색'], ['sticker','스티커'], ['gif','GIF'], ['youtube','YouTube'], ['place','위치']],
+    ];
+    const paths = {
+      laser:'M10 11l8 9 2-2-9-8zM7 3v2m-4 3H1m2-5 1.5 1.5m7-1.5L10 5m-5 6-2 2m4 0v3m6-9h3',
+      pen:'M2 16Q6-1 9 11t6 0q2 6 7 3', text:'M4 7V4h16v3M12 4v16m-3 0h6',
+      note:'M4 4h10l6 6v10H4zM14 4v6h6', shape:'M12 2l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z',
+      arrow:'M4 20 18 6M11 6h7v7', image:'M3 5h18v14H3zM3 17l6-7 5 6 2-2 5 5M16 9v.1',
+      sticker:'M13 3a9 9 0 1 0 8 10q-7 1-8-10zM8 12v.3M12 12v.3M9 16q3 2 5-1',
+      paint:'M4 19l3-6 10-10 4 4-10 10-7 2zm4-7 4 4M3 22h18',
+      compose:'M4 4h16v16H4zM8 9h8m-8 4h5',
+    };
+    const hidden = new Set(Array.isArray(st.canvasHiddenTools) ? st.canvasHiddenTools : []);
+    const view = document.createElement('div');
+    view.id = 'canvas-tool-view';
+    view.hidden = true;
+    view.setAttribute('role', 'dialog');
+    view.setAttribute('aria-label', '허용되는 도구');
+    view.innerHTML = `<header><button type="button" class="icon-btn" aria-label="설정으로 돌아가기">${panelIcon('left')}</button>
+        <h3>허용되는 도구</h3></header>
+      <div class="canvas-tool-list">
+        <div class="canvas-tool-title">도구<button type="button" id="canvas-tools-all"></button></div>
+        ${groups.map(group => `<div class="panel-block">${group.map(([key,label]) => `<label class="switch-row">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+            ${paths[key] ? `<path d="${paths[key]}"/>` : `<use href="#cp-ico-${key}"/>`}
+          </svg><span>${label}</span>
+          <span class="toggle"><input type="checkbox" data-canvas-tool="${key}" ${hidden.has(key) ? '' : 'checked'}/><span></span></span>
+        </label>`).join('')}</div>`).join('')}
+        <p class="muted">학생 화면에 표시할 도구만 바뀌어요. 접근 권한은 공유 메뉴에서 설정하세요. 설정으로 돌아가 저장하면 반영돼요.</p>
+      </div>`;
+    shell.append(view);
+    const open = $('button', tools);
+    const back = $('header button', view);
+    const all = $('#canvas-tools-all', view);
+    const inputs = [...view.querySelectorAll('[data-canvas-tool]')];
+    function updateTools(write = true) {
+      const count = inputs.filter(input => input.checked).length;
+      $('#canvas-tool-count', tools).textContent = count === inputs.length ? '모두' : count + '개';
+      all.textContent = count === inputs.length ? '모두 선택 취소' : '모두 선택';
+      for (const input of inputs) {
+        if (input.checked) hidden.delete(input.dataset.canvasTool);
+        else hidden.add(input.dataset.canvasTool);
+      }
+      if (write) draft.settings.canvasHiddenTools = [...hidden];
+    }
+    function showTools(show) {
+      for (const el of shell.children) if (el !== view) el.inert = show;
+      view.hidden = !show;
+      (show ? back : open).focus({ preventScroll: true });
+    }
+    open.onclick = () => showTools(true);
+    back.onclick = () => showTools(false);
+    view.onkeydown = e => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        showTools(false);
+      }
+    };
+    all.onclick = () => {
+      const enable = inputs.some(input => !input.checked);
+      inputs.forEach(input => { input.checked = enable; });
+      updateTools();
+    };
+    view.onchange = () => updateTools();
+    updateTools(false);
+  }
 
   m.addEventListener('click', (e) => {
     const sb = e.target.closest('[data-seg] [data-v]');
@@ -2390,6 +2723,7 @@ function settingsModal() {
   m.addEventListener('change', (e) => {
     if (e.target.dataset.sw) draft.settings[e.target.dataset.sw] = e.target.checked;
   });
+  $('#st-copy', m).onclick = () => copyText(boardUrl());
   const secBtn = $('#st-secs', m);
   if (secBtn) secBtn.onclick = () => sectionsModal();
   $('#st-photo', m).onchange = async (e) => {
@@ -2422,7 +2756,9 @@ function settingsModal() {
       return;
     }
     try {
-      const row = await api.updateBoard(S.slug, S.adminKey, draft);
+      // 열어 둔 동안 다른 사람이 수정한 설정과 샌드박스 내용은 그대로 둡니다.
+      const changes = Object.fromEntries(Object.entries(draft.settings).filter(([k,v]) => st[k] !== v));
+      const row = await api.updateBoard(S.slug, S.adminKey, { ...draft, settings: changes });
       localChange({ type: 'board', op: 'UPSERT', row });
       if (st.reactions !== draft.settings.reactions) {
         S.myRx = {};
@@ -2468,9 +2804,9 @@ function sectionsModal() {
   };
 }
 
-async function addSection(title) {
+async function addSection(title, position = null) {
   try {
-    const row = await api.saveSection(S.slug, S.adminKey, null, title);
+    const row = await api.saveSection(S.slug, S.adminKey, null, title, position);
     localChange({ type: 'section', op: 'UPSERT', row });
   } catch (err) {
     toast(errMsg(err), true);
@@ -2510,14 +2846,10 @@ async function moveSection(id, dir) {
   const j = i + dir;
   if (j < 0 || j >= list.length) return;
   const a = list[i];
-  const b = list[j];
+  const position = nextTo(list, list[j].id, dir);
   try {
-    const [ra, rb] = await Promise.all([
-      api.saveSection(S.slug, S.adminKey, a.id, a.title, b.position),
-      api.saveSection(S.slug, S.adminKey, b.id, b.title, a.position),
-    ]);
-    localChange({ type: 'section', op: 'UPSERT', row: ra });
-    localChange({ type: 'section', op: 'UPSERT', row: rb });
+    const row = await api.saveSection(S.slug, S.adminKey, a.id, a.title, position);
+    localChange({ type: 'section', op: 'UPSERT', row });
   } catch (err) {
     toast(errMsg(err), true);
   }
@@ -2532,7 +2864,7 @@ function boardKey() {
   return ls.get('cb-admin-' + S.slug);
 }
 function boardUrl(withKey = false) {
-  const base = location.href.split('#')[0];
+  const base = location.origin + location.pathname + (api.mode === 'demo' ? '?demo' : '');
   const k = withKey ? boardKey() : null;
   return `${base}#/b/${S.slug}${k ? '?k=' + k : ''}`;
 }
@@ -2549,36 +2881,163 @@ function qrSvg(text, cell = 6) {
   return q.createSvgTag({ cellSize: cell, margin: 2, scalable: true });
 }
 
+function panelIcon(name, quick = false) {
+  const paths = {
+    activity: 'M4 17h16l-2-3V9a6 6 0 0 0-12 0v5l-2 3Zm6 3q2 3 4 0',
+    info: 'M12 16v-5m0-4v.1M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+    freeze: 'M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3M3 10l4-1-1-4m12 0-1 4 4 1M3 14l4 1-1 4m12 0-1-4 4-1',
+    full: 'M9 4H4v5m11-5h5v5m0 6v5h-5m-6 0H4v-5',
+    photo: 'M3 4h18v16H3zM3 17l6-7 5 6 2-2 5 5M16 7a1.5 1.5 0 1 0 .01 0Z',
+    email: 'M3 5h18v14H3zM3 6l9 7 9-7',
+    star: 'M12 3l2.8 5.8 6.4.9-4.6 4.5 1 6.4L12 17.5l-5.6 3.1 1-6.4-4.6-4.5 6.4-.9Z',
+  };
+  return `<svg class="ui-icon${quick ? ' quick' : ''}" viewBox="0 0 24 24" aria-hidden="true">${paths[name] ? `<path d="${paths[name]}"/>` : `<use href="#i-${name}"/>`}</svg>`;
+}
+
+// 실제 서버가 지원하는 범위에서만 권한을 변경합니다.
+async function updateAccess(changes) {
+  const slug = S.slug;
+  const row = await api.updateBoard(slug, S.adminKey, { settings: changes });
+  if (S.slug === slug) localChange({ type: 'board', op: 'UPSERT', row });
+}
+
+async function downloadPage() {
+  try {
+    if (!sandbox) return;
+    const rows = sandbox.pages.visible([...S.posts.values()].filter(isPublic)).sort((a,b) => a.position - b.position);
+    const bg = sandbox.pages.background();
+    const title = S.board.title + ' - ' + sandbox.pages.list().find(p => p.id === sandbox.pages.id).title;
+    const { saveCanvasPng } = await import('./canvas-png.js');
+    await saveCanvasPng(rows, bg, title);
+  } catch (err) { toast(errMsg(err), true); }
+}
+
 function shareModal() {
+  const canvas = S.board.layout === 'canvas';
   const url = boardUrl();
+  const st = settings();
+  const admin = isAdmin();
+  const role = st.frozen ? 'frozen' : st.locked ? 'locked' : 'writer';
+  const roles = { writer: '작성자', locked: '새 글 제한', frozen: '열람자' };
+  const help = {
+    writer: '방문자가 새 글을 쓸 수 있어요.',
+    locked: '새 글은 선생님만 쓸 수 있어요. 댓글과 반응은 보드 설정을 따라요.',
+    frozen: '보드를 얼려서 방문자가 글을 읽을 수만 있어요.',
+  };
+  const sw = (key, name) => `<label class="switch-row"><span>${name}</span>
+    <span class="toggle"><input type="checkbox" data-access="${key}" ${st[key] ? 'checked' : ''}/><span></span></span></label>`;
+  const mail = 'mailto:?subject=' + encodeURIComponent(S.board.title) + '&body=' + encodeURIComponent(url);
   const m = modal({
-    title: '공유하기',
+    title: canvas ? '이 샌드박스 공유' : '이 보드 공유하기',
     body: `
-      <div class="field"><span class="label">참여 링크</span>
-        <div class="copy-row"><input type="text" readonly value="${esc(url)}" /><button class="btn primary" data-copy="${esc(url)}">복사</button></div></div>
-      <div class="field"><span class="label">QR 코드 (휴대폰 카메라로 찍으면 들어와요)</span>
-        <div class="share-qr">${qrSvg(url)}</div>
-        <button class="btn" data-act="qr-full" style="margin-top:8px">📺 크게 띄우기 (화면에 보여 주기)</button></div>
-      <div class="field"><span class="label">다른 누리집에 넣기 (임베드 코드)</span>
-        <div class="copy-row"><input type="text" readonly value="${esc(embedCode())}" /><button class="btn" data-copy="${esc(embedCode())}">복사</button></div></div>
-      ${
-        isAdmin() && !boardKey()
-          ? `<p class="muted">선생님 코드로 관리하고 있어요. 다른 컴퓨터에서도 홈 화면에서 선생님 코드를 넣으면 돼요.</p>`
-          : ''
-      }
-      ${
-        isAdmin() && boardKey()
-          ? `<div class="field"><span class="label">관리자 링크 (다른 컴퓨터나 동료 선생님용)</span>
-            <div class="warn-box">이 링크를 연 사람은 누구나 이 보드를 고치고 지울 수 있어요. 학생에게는 주지 마세요.</div>
-            <div class="copy-row" style="margin-top:8px"><input type="text" readonly value="${esc(boardUrl(true))}" />
-            <button class="btn" data-copy="${esc(boardUrl(true))}">복사</button></div></div>`
-          : ''
-      }`,
+      <div class="share-actions">
+        <button type="button" data-copy="${esc(url)}" autofocus>${panelIcon('link')}링크 복사</button>
+        <button type="button" data-act="qr-full" title="QR 코드 크게 띄우기">${panelIcon('qr')}QR 코드</button>
+        ${canvas ? '' : `<a href="${esc(mail)}" title="메일 앱에서 참여 링크 보내기">${panelIcon('email')}이메일</a>`}
+        <button type="button" data-copy="${esc(embedCode())}">${panelIcon('code')}삽입<span class="sr"> 코드 복사</span></button>
+        ${canvas ? `<button type="button" data-png title="이 카드의 공개된 개체를 이미지로 저장">${panelIcon('photo')}이미지로 내보내기</button>` : ''}
+        <button type="button" data-print>${panelIcon('print')}${canvas ? 'PDF로 내보내기' : '인쇄 · PDF'}</button>
+      </div>
+      <div class="field">
+        <span class="label">권한</span>
+        <div class="panel-block">
+          <label class="switch-row">링크가 있는 방문자
+            ${admin ? `<select id="share-role" aria-describedby="role-help">${Object.entries(roles).map(([k,v]) =>
+              `<option value="${k}" ${k === role ? 'selected' : ''}>${v}</option>`).join('')}</select>` : `<span>${roles[role]}</span>`}
+          </label>
+          <p class="muted" id="role-help">${help[role]}</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="share-url">참여 링크</label>
+        <div class="copy-row"><input id="share-url" type="text" readonly value="${esc(url)}" />
+          <button class="btn primary" data-copy="${esc(url)}" aria-label="참여 링크 복사">${panelIcon('copy')}복사</button></div>
+      </div>
+      ${admin ? `<div class="field">
+        <span class="label">프라이버시 옵션</span>
+        <div class="panel-block">
+          ${api.auth.available ? sw('loginRequired', '참여하려면 구글 로그인 필요') : ''}
+          ${sw('approval', '선생님 승인 후 공개')}
+          ${sw('filter', '나쁜 말 거르기')}
+          ${sw('comments', '댓글 허용')}
+        </div>
+      </div>` : ''}
+      <div class="field">
+        <span class="label">공유</span>
+        <div class="panel-block share-links">
+          <button type="button" data-copy="${esc(url)}">${panelIcon('link')}보드 링크 복사</button>
+          <button type="button" data-act="qr-full">${panelIcon('qr')}QR 코드</button>
+          <button type="button" data-copy="${esc(embedCode())}">${panelIcon('code')}삽입 코드 복사</button>
+          ${canvas ? `<a href="${esc(mail)}">${panelIcon('email')}이메일로 링크 보내기</a>
+          ${navigator.share ? `<button type="button" data-native-share>${panelIcon('share')}다른 앱으로 공유하기</button>` : ''}
+          <button type="button" data-png>${panelIcon('photo')}이 카드의 공개 개체를 이미지로 저장</button>` : ''}
+          <button type="button" data-print>${panelIcon('print')}인쇄 · PDF로 저장</button>
+        </div>
+      </div>
+      <div class="field">
+        <span class="label">QR 코드</span>
+        <div class="panel-block qr-card">
+          <div class="share-qr">${qrSvg(url)}</div>
+          <div>휴대폰 카메라로 찍으면 들어와요.</div>
+          <button class="btn" data-act="qr-full">${panelIcon('qr')}크게 띄우기</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="share-embed">다른 누리집에 넣기 (임베드 코드)</label>
+        <div class="copy-row"><input id="share-embed" type="text" readonly value="${esc(embedCode())}" />
+          <button class="btn" data-copy="${esc(embedCode())}" aria-label="삽입 코드 복사">복사</button></div>
+      </div>
+      ${admin && !boardKey() ? '<p class="muted">선생님 코드로 관리하고 있어요. 다른 컴퓨터에서도 홈 화면에서 선생님 코드를 넣으면 돼요.</p>' : ''}
+      ${admin && boardKey() ? `<details class="field"><summary>관리자 링크 (다른 컴퓨터나 동료 선생님용)</summary>
+        <div class="warn-box">이 링크를 연 사람은 누구나 이 보드를 고치고 지울 수 있어요. 학생에게는 주지 마세요.</div>
+        <div class="copy-row"><input id="share-admin" type="text" aria-label="관리자 링크" readonly value="${esc(boardUrl(true))}" />
+        <button class="btn" data-copy="${esc(boardUrl(true))}" aria-label="관리자 링크 복사">복사</button></div></details>` : ''}`,
+    foot: admin ? '<button id="share-save" class="btn primary" hidden>권한 저장</button>' : '',
   });
   m.addEventListener('click', (e) => {
     const c = e.target.closest('[data-copy]');
     if (c) copyText(c.dataset.copy);
+    if (e.target.closest('[data-png]')) return downloadPage();
+    if (e.target.closest('[data-native-share]')) {
+      navigator.share({title:S.board.title, url}).catch(e => { if (e.name !== 'AbortError') toast(errMsg(e), true); });
+    }
+    if (e.target.closest('[data-print]')) {
+      m._close();
+      window.print();
+    }
   });
+  if (!admin) return;
+  const save = $('#share-save', m);
+  const current = $('#share-role', m);
+  const pending = () => {
+    const changes = {};
+    if (current.value !== role) {
+      const freeze = current.value === 'frozen';
+      const lock = current.value === 'locked';
+      if (freeze !== st.frozen) changes.frozen = freeze;
+      if (!freeze && lock !== st.locked) changes.locked = lock;
+    }
+    for (const input of m.querySelectorAll('[data-access]')) {
+      const key = input.dataset.access;
+      if (input.checked !== st[key]) changes[key] = input.checked;
+    }
+    return changes;
+  };
+  m.addEventListener('change', () => {
+    $('#role-help', m).textContent = help[current.value];
+    save.hidden = !Object.keys(pending()).length;
+  });
+  save.onclick = async () => {
+    save.disabled = true;
+    try {
+      await updateAccess(pending());
+      m._close();
+      toast('권한을 저장했어요.');
+    } catch (err) {
+      save.disabled = false;
+      toast(errMsg(err), true);
+    }
+  };
 }
 
 function qrFull() {
@@ -2586,7 +3045,7 @@ function qrFull() {
   el.className = 'qr-full';
   el.innerHTML = `<div class="qf-title">${esc(S.board.icon)} ${esc(S.board.title)}</div>${qrSvg(boardUrl(), 10)}<div class="qf-url">${esc(
     boardUrl()
-  )}</div><div class="muted">아무 곳이나 누르면 닫혀요</div>`;
+  )}</div><button type="button" class="btn" autofocus><svg class="ui-icon" aria-hidden="true"><use href="#i-close"/></svg>닫기</button>`;
   el.onclick = () => el.remove();
   document.body.appendChild(el);
 }
@@ -2612,7 +3071,7 @@ function exportCsv() {
     rows.push([
       S.sections.get(p.section_id)?.title || '',
       p.title,
-      p.body,
+      bodyText(p),
       attText,
       p.place || (p.lat != null ? `${p.lat}, ${p.lng}` : ''),
       p.author_name,
@@ -2649,9 +3108,106 @@ async function react(p, v) {
   }
 }
 
+// 공개 주소에는 관리자 열쇠를 넣지 않아요.
+function itemUrl(kind, id) {
+  return boardUrl() + '?' + new URLSearchParams({ [kind]: id });
+}
+
+function quickAction(icon, label, run, danger = false) {
+  return { text: `<svg class="ui-icon" aria-hidden="true"><use href="#i-${icon}"/></svg>${esc(label)}`, run, danger };
+}
+
+// 기존 글을 다시 쓰지 않고 앞뒤 두 항목의 중간 순서를 사용해요.
+function nextTo(items, id, direction) {
+  const i = items.findIndex((item) => item.id === id);
+  if (i < 0) return null;
+  const other = items[i + direction];
+  return other ? (items[i].position + other.position) / 2 : items[i].position + direction;
+}
+
+function sectionMenu(anchor) {
+  const id = anchor.dataset.id;
+  const sections = sortedSections();
+  const i = sections.findIndex((s) => s.id === id);
+  if (i < 0 || !isAdmin()) return;
+  const first = orderedPosts().find((p) => p.section_id === id);
+  const [before, after] = S.board.layout === 'rows' ? ['위쪽', '아래쪽'] : ['왼쪽', '오른쪽'];
+  const insert = (direction) => {
+    const name = prompt('새 섹션 이름', `섹션 ${sections.length + 1}`);
+    if (name?.trim()) addSection(name.trim(), nextTo(sections, id, direction));
+  };
+  const items = [quickAction('plus', '게시물 추가', () => composer({ sectionId: id }))];
+  if (first) items.push(quickAction('play', '이 섹션부터 슬라이드쇼 시작', () => slideshow(first.id)));
+  items.push('-',
+    quickAction('left', `새 섹션을 ${before}에`, () => insert(-1)),
+    quickAction('right', `새 섹션을 ${after}에`, () => insert(1)));
+  if (sections.length > 1) items.push('-');
+  if (i > 0) items.push(quickAction('left', `섹션 ${before}으로 이동`, () => moveSection(id, -1)));
+  if (i < sections.length - 1) items.push(quickAction('right', `섹션 ${after}으로 이동`, () => moveSection(id, 1)));
+  items.push('-',
+    quickAction('edit', '섹션 이름 변경', () => renameSection(id)),
+    quickAction('copy', '섹션 이름 복사', () => copyText(sections[i].title)),
+    quickAction('link', '섹션 링크 복사', () => copyText(itemUrl('section', id))),
+    '-', quickAction('trash', '섹션 삭제', () => deleteSection(id), true));
+  menu(anchor, items);
+}
+
+async function duplicateCard(p) {
+  if (!canWrite() || !canEdit(p) || !isPublic(p)) return;
+  if (needLogin()) return loginNeededModal();
+  const slug = S.slug;
+  const siblings = [...S.posts.values()]
+    .filter((row) => S.board.layout === 'timeline' || row.section_id === p.section_id)
+    .sort((a, b) => a.position - b.position);
+  try {
+    const row = await api.createPost(slug, S.token, {
+      title: p.title, body: p.body, attachment: p.attachment, color: p.color, section_id: p.section_id,
+      author_name: userName() || S.name, position: nextTo(siblings, p.id, 1),
+      lat: p.lat, lng: p.lng, place: p.place, x: p.x == null ? null : p.x + 28, y: p.y == null ? null : p.y + 28,
+    }, S.adminKey);
+    if (S.slug !== slug) return;
+    localChange({ type: 'post', op: 'UPSERT', row });
+    toast(row.approved ? '게시물을 복제했어요.' : '복제했어요. 선생님의 승인을 기다려 주세요.');
+  } catch (err) {
+    toast(errMsg(err), true);
+  }
+}
+
+async function saveAttachment(url, name) {
+  try {
+    const response = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!response.ok) throw new Error();
+    downloadBlob(await response.blob(), name || '첨부파일');
+  } catch {
+    toast('이 파일을 내려받을 수 없어요. 첨부파일을 열어 저장해 주세요.', true);
+  }
+}
+
 function postMenu(anchor, p) {
-  const items = [{ text: '✏️ 고치기', run: () => composer({ post: p }) }];
-  const st = settings();
+  const url = itemUrl('post', p.id);
+  const items = [
+    quickAction('open', '게시물 열기', () => openPost(p.id)),
+    quickAction('open', '새 탭에서 게시물 열기', () => window.open(url, '_blank', 'noopener,noreferrer')),
+    quickAction('link', '게시물 링크 복사', () => copyText(url)),
+    quickAction('play', '이 게시물부터 슬라이드쇼 시작', () => slideshow(p.id)),
+  ];
+  const file = p.attachment;
+  const src = safeUrl(file?.url);
+  if (src) {
+    items.push('-');
+    if (['image', 'album', 'audio', 'file'].includes(file.type) || isVideoFile(file)) {
+      items.push(quickAction('download', file.type === 'album' ? '첫 사진 다운로드' : '첨부파일 다운로드', () => saveAttachment(src, file.name)));
+    }
+    if (/^https?:/i.test(src)) items.push(quickAction('link', '첨부파일 링크 복사', () => copyText(src)));
+  }
+  const report = quickAction('chat', '신고 내용 복사', () => {
+    const reason = prompt('선생님께 보낼 신고 이유를 적어 주세요. 내용과 게시물 링크가 복사돼요. 자동으로 전송되지는 않아요.');
+    if (reason?.trim()) copyText(`게시물 확인을 부탁드립니다.\n${reason.trim()}\n${url}`);
+  });
+  if (!canEdit(p) || (!isAdmin() && settings().frozen)) {
+    menu(anchor, [...items, '-', report]);
+    return;
+  }
   const patch = async (ch, msg) => {
     try {
       const row = await api.updatePost(p.id, S.token, ch, S.adminKey);
@@ -2662,55 +3218,69 @@ function postMenu(anchor, p) {
       toast(errMsg(err), true);
     }
   };
-  if (isAdmin()) {
-    items.push(
-      p.approved
-        ? { text: '🙈 숨기기 (승인 취소)', run: () => setApproved(p, false) }
-        : { text: '✅ 승인하기', run: () => setApproved(p, true) }
-    );
-    items.push(p.pinned ? { text: '📌 고정 풀기', run: () => patch({ pinned: false }) } : { text: '📌 맨 위에 고정', run: () => patch({ pinned: true }, '고정했어요.') });
-    if (isScheduled(p)) items.push({ text: '🚀 지금 바로 공개', run: () => patch({ publish_at: null }, '공개했어요.') });
-    items.push({ text: '📋 다른 보드로 복사', run: () => copyPostModal(p) });
+  items.push({
+    palette: Object.entries(COLORS)
+      .map(([k, v], i) => `<button type="button" data-color="${k}" aria-pressed="${k === (p.color || 'white')}"
+          aria-label="${['하양', '빨강', '주황', '노랑', '초록', '파랑', '보라', '분홍', '회색'][i]}" style="--swatch:${v}">
+          <svg class="ui-icon" aria-hidden="true"><use href="#i-check"/></svg></button>`)
+      .join(''),
+    run: (color) => patch({ color }),
+  }, quickAction('edit', '게시물 편집', () => composer({ post: p })));
+  const sectioned = S.board.layout === 'columns' || S.board.layout === 'rows';
+  if (canWrite() && !p.pinned && (S.board.layout === 'timeline' || (sectioned && p.section_id))) {
+    const add = (direction) => composer({ sectionId: p.section_id, neighbor: { id: p.id, direction } });
+    items.push('-', quickAction('plus', '이전에 게시물 추가', () => add(-1)), quickAction('plus', '다음에 게시물 추가', () => add(1)));
+  }
+  if (canWrite() && isPublic(p)) {
+    items.push('-', quickAction('copy', '게시물 복제', () => duplicateCard(p)));
+    if (isAdmin()) {
+      items.push(quickAction('copy', '다른 보드로 복사', () => copyPostModal(p)),
+        quickAction('share', '다른 보드로 링크 전송', () => copyPostModal(p, true)));
+      const cover = safeUrl(file?.thumb) || src;
+      if (['image', 'album'].includes(file?.type) && (/^https:\/\//i.test(cover) ||
+          (api.mode === 'demo' && /^data:image\//i.test(cover) && cover.length < 100000))) {
+        const clear = settings().coverImage === cover;
+        items.push(quickAction('grid', clear ? '보드 표지 해제' : '보드 표지로 설정', async () => {
+          try {
+            const row = await api.updateBoard(S.slug, S.adminKey, { settings: { coverImage: clear ? '' : cover } });
+            localChange({ type: 'board', op: 'UPSERT', row });
+            toast(clear ? '기본 표지로 바꿨어요.' : '홈 화면의 보드 표지로 설정했어요.');
+          } catch (err) { toast(errMsg(err), true); }
+        }));
+      }
+    }
+  }
+  const destinations = sortedSections().filter((s) => s.id !== p.section_id);
+  if (destinations.length && (sectioned || settings().useSections)) {
+    items.push(quickAction('right', '다른 섹션으로 이동', () => {
+      const m = modal({ title: '섹션 옮기기', body: `<div class="board-list">${destinations.map((s) =>
+        `<button class="board-item" data-section="${esc(s.id)}">${esc(s.title)}</button>`).join('')}</div>` });
+      m.querySelector('.board-list').onclick = (e) => {
+        const target = e.target.closest('[data-section]');
+        if (target) { m._close(); movePost(p, target.dataset.section); }
+      };
+    }));
   }
   if (S.board.layout === 'canvas') {
     items.push(p.connect_to
-      ? { text: '✂️ 연결선 지우기', run: () => patch({ connect_to: null }) }
-      : { text: '➡️ 다른 글과 선으로 잇기', run: () => {
+      ? quickAction('unlink', '연결선 지우기', () => patch({ connect_to: null }))
+      : quickAction('link', '다른 글과 선으로 잇기', () => {
           S.connectFrom = p.id;
           scheduleRender();
           toast('이을 글을 눌러 주세요. (Esc로 취소)');
-        } });
+        }));
   }
   if (S.board.layout === 'map' || p.lat != null) {
-    items.push({ text: '📍 위치 바꾸기', run: () => placePicker(p.lat != null ? { lat: p.lat, lng: p.lng, place: p.place } : null, (v) => patch(v)) });
+    items.push(quickAction('edit', '위치 바꾸기', () => placePicker(p.lat != null ? { lat: p.lat, lng: p.lng, place: p.place } : null, (v) => patch(v))));
   }
-  items.push({ label: '카드 색' });
-  items.push({
-    text: Object.entries(COLORS)
-      .map(([k, v]) => `<span data-color="${k}" style="display:inline-block;width:18px;height:18px;border-radius:50%;background:${v};border:1px solid rgba(0,0,0,.15)"></span>`)
-      .join(' '),
-    run: () => {},
-  });
-  const secs = sortedSections();
-  if (secs.length && (S.board.layout === 'columns' || st.useSections)) {
-    items.push('-', { label: '섹션 옮기기' });
-    secs.filter((s) => s.id !== p.section_id).forEach((s) => items.push({ text: '→ ' + esc(s.title), run: () => movePost(p, s.id) }));
+  items.push('-');
+  if (isAdmin()) {
+    items.push(p.pinned ? quickAction('pin', '고정 풀기', () => patch({ pinned: false })) : quickAction('pin', '게시물 고정', () => patch({ pinned: true }, '고정했어요.')));
+    items.push(p.approved ? quickAction('eye-off', '숨기기 (승인 취소)', () => setApproved(p, false)) : quickAction('check', '승인하기', () => setApproved(p, true)));
+    if (isScheduled(p)) items.push(quickAction('play', '지금 바로 공개', () => patch({ publish_at: null }, '공개했어요.')));
   }
-  items.push('-', { text: '🗑️ 지우기', danger: true, run: () => deletePost(p) });
+  items.push(report, quickAction('trash', '게시물 삭제', () => deletePost(p), true));
   menu(anchor, items);
-  // 색 고르기는 메뉴 안에서 바로
-  document.querySelector('.menu')?.addEventListener('click', async (e) => {
-    const c = e.target.closest('[data-color]');
-    if (!c) return;
-    e.stopPropagation();
-    document.querySelector('.menu')?.remove();
-    try {
-      const row = await api.updatePost(p.id, S.token, { color: c.dataset.color }, S.adminKey);
-      localChange({ type: 'post', op: 'UPSERT', row });
-    } catch (err) {
-      toast(errMsg(err), true);
-    }
-  }, true);
 }
 
 async function setApproved(p, v) {
@@ -2745,40 +3315,219 @@ async function deletePost(p) {
   }
 }
 
+function activityModal() {
+  const st = settings();
+  const m = modal({
+    title: '활동',
+    body: `<div class="board-panel activity">
+      <div class="activity-tabs">
+        <button type="button" data-group="author" aria-pressed="true">공동작업자별</button>
+        ${st.showTime ? '<button type="button" data-group="date" aria-pressed="false">날짜별</button>' : ''}
+      </div>
+      <div class="activity-filter">
+        <select id="activity-filter" aria-label="표시">
+          <option value="all">표시 전체</option><option value="media">첨부가 있는 글</option>
+          ${isAdmin() ? '<option value="pending">승인 대기</option><option value="later">예약된 글</option>' : ''}
+        </select>
+        <select id="activity-sort" aria-label="정렬">
+          <option value="name">정렬 A-Z</option><option value="count">글 많은 순</option>
+          ${st.showTime ? '<option value="recent">최근순</option>' : ''}
+        </select>
+        <button id="activity-toggle" type="button">모두 접기</button>
+      </div>
+      <div id="activity-list"></div>
+    </div>`,
+  });
+  let group = 'author';
+  const list = $('#activity-list', m);
+  const toggle = $('#activity-toggle', m);
+  const draw = () => {
+    const filter = $('#activity-filter', m).value;
+    const sort = $('#activity-sort', m).value;
+    const groups = new Map();
+    const posts = [...S.posts.values()].filter(p => isAdmin() || isPublic(p)).sort((a,b) => b.created_at.localeCompare(a.created_at));
+    for (const p of posts) {
+      if ((filter === 'pending' && p.approved) || (filter === 'later' && !isScheduled(p)) ||
+          (filter === 'media' && !p.attachment)) continue;
+      const key = group === 'date' ? new Date(p.created_at).toLocaleDateString('ko-KR')
+        : st.showAuthor && p.author_name ? p.author_name : '익명';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(p);
+    }
+    const entries = [...groups.entries()];
+    if (sort === 'count') entries.sort((a,b) => b[1].length - a[1].length);
+    if (sort === 'name' && group === 'author') entries.sort((a,b) => a[0].localeCompare(b[0], 'ko'));
+    list.innerHTML = entries.map(([name, rows]) => `
+      <details open>
+        <summary>${group === 'author' ? avatarHtml(name, '', 'ava xs') : panelIcon('clock')}<b>${esc(name)}</b><span>${panelIcon('grid')} ${rows.length}</span></summary>
+        <div class="panel-block">${rows.map(p => {
+          const a = p.attachment;
+          const src = a?.type === 'image' ? safeUrl(a.thumb) || safeUrl(a.url)
+            : a?.type === 'album' ? safeUrl(a.items?.[0]?.thumb) : '';
+          return `<button type="button" data-activity-id="${esc(p.id)}"><span>
+            <b>${esc(p.title || bodyText(p).slice(0,50) || '게시물')}</b>
+            <small>${!p.approved ? '승인 대기' : isScheduled(p) ? '예약' : st.showTime ? timeAgo(p.created_at) : '게시물'}</small>
+          </span>${src ? `<img loading="lazy" alt="" src="${esc(src)}" />` : ''}</button>`;
+        }).join('')}</div>
+      </details>`).join('') || '<p class="muted">표시할 게시물이 없어요.</p>';
+    toggle.disabled = entries.length === 0;
+    toggle.textContent = '모두 접기';
+  };
+  toggle.onclick = () => {
+    const expand = !list.querySelector('details[open]');
+    for (const el of list.querySelectorAll('details')) el.open = expand;
+  };
+  list.addEventListener('toggle', () => {
+    toggle.textContent = list.querySelector('details[open]') ? '모두 접기' : '모두 펼치기';
+  }, true);
+  m.addEventListener('change', draw);
+  m.addEventListener('click', e => {
+    const tab = e.target.closest('[data-group]');
+    if (tab) {
+      group = tab.dataset.group;
+      for (const btn of m.querySelectorAll('[data-group]')) btn.setAttribute('aria-pressed', String(tab === btn));
+      $('#activity-sort', m).value = group === 'date' ? 'recent' : 'name';
+      $('#activity-sort option[value=name]', m).disabled = group === 'date';
+      draw();
+    }
+    const post = e.target.closest('[data-activity-id]');
+    if (post) {
+      m._close();
+      openPost(post.dataset.activityId);
+    }
+  });
+  draw();
+}
+
+function boardInfoModal() {
+  const b = S.board;
+  const posts = [...S.posts.values()].filter(p => isAdmin() || isPublic(p));
+  const m = modal({
+    title: '세부정보',
+    body: `<div class="board-panel board-info">
+      <h3>${esc(b.icon)} ${esc(b.title)}</h3>
+      <p>${esc(b.description)}</p>
+      <div class="panel-block">
+        <div class="switch-row">레이아웃 <b>${esc(LAYOUTS[b.layout]?.name)}</b></div>
+        <div class="switch-row">게시물 <b>${posts.length}</b></div>
+        <div class="switch-row">댓글 <b>${posts.reduce((n,p) => n + commentsOf(p.id).length, 0)}</b></div>
+        <div class="switch-row">지금 보고 있는 사람 <b>${S.viewers || 1}명</b></div>
+      </div>
+      <button type="button" class="btn" id="info-copy">${panelIcon('link')}참여 링크 복사</button>
+    </div>`,
+  });
+  $('#info-copy', m).onclick = () => copyText(boardUrl());
+}
+
+async function toggleBoardFreeze() {
+  const frozen = !settings().frozen;
+  if (!confirm(frozen ? '보드를 동결할까요? 방문자는 글을 읽을 수만 있어요.' : '동결을 풀고 이전 참여 권한을 복원할까요?')) return;
+  try {
+    await updateAccess({ frozen });
+    toast(frozen ? '보드를 동결했어요.' : '동결을 풀었어요.');
+  } catch (err) {
+    toast(errMsg(err), true);
+  }
+}
+
+async function toggleBoardFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    toast('이 브라우저에서 전체화면으로 전환할 수 없어요.', true);
+  }
+}
+
 function boardMenu(anchor) {
+  const action = (icon, text, run, quick = false) => ({ text: panelIcon(icon, quick) + text, run });
+  const admin = isAdmin();
   const items = [
-    { text: '🔗 공유 · QR 코드', run: shareModal },
-    { text: '📥 엑셀(CSV)로 내보내기', run: exportCsv },
-    { text: '🖨️ 인쇄 · PDF로 저장', run: () => window.print() },
-    { text: '🔄 새로 고침', run: () => resync().then(() => toast('최신 내용으로 바꿨어요.')) },
+    action('share', '공유', shareModal, true),
+    admin ? action('copy', '복제', remakeModal, true) : action('link', '링크 복사', () => copyText(boardUrl()), true),
+    action('activity', '활동', activityModal, true),
+    action('play', '슬라이드쇼', slideshow, true),
+    admin ? action('settings', '설정', settingsModal, true) : action('qr', 'QR 코드', qrFull, true),
+    ...(sandbox ? [action('search', '게시물 검색', () => $('.bh-actions [data-act=search]').click())] : []),
+    action('info', '세부정보', boardInfoModal),
+    action('star', isBookmarked(S.slug, api.mode) ? '북마크에서 빼기' : '북마크 추가', () => {
+      const saved = toggleBookmark(S.slug, api.mode);
+      toast(saved ? '이 브라우저의 북마크에 추가했어요.' : '북마크에서 뺐어요.');
+    }),
+    action('link', sandbox ? '샌드박스 링크 복사' : '보드 링크 복사', () => copyText(boardUrl())),
+    action('qr', 'QR 코드', qrFull),
+    action('code', '삽입 코드 복사', () => copyText(embedCode())),
   ];
-  items.splice(1, 0, { text: '▶️ 슬라이드쇼', run: slideshow });
-  if (isAdmin()) {
-    items.push('-', { text: '⚙️ 보드 설정', run: settingsModal });
-    items.push({ text: '📑 보드 복제 (리메이크)', run: remakeModal });
-    items.push({ text: '🗄️ 보관하기 (드라이브 · 내 컴퓨터)', run: () => archiveModal() });
-    items.push({ text: '🗑️ 보드 지우기', danger: true, run: deleteBoard });
+  if (admin) {
+    items.push('-',
+      action('freeze', settings().frozen ? '보드 동결 해제' : '보드 동결', toggleBoardFreeze),
+      action('archive', '보관하기 (드라이브 · 내 컴퓨터)', () => archiveModal()),
+      { ...action('trash', '보드 지우기', deleteBoard), danger: true });
+  }
+  items.push('-',
+    ...(sandbox ? [action('photo', '이 카드의 공개 개체를 이미지로 저장', downloadPage)] : []),
+    action('download', '엑셀(CSV)로 내보내기', exportCsv),
+    action('print', '인쇄 · PDF로 저장', () => window.print()),
+    action('refresh', '새로 고침', resync));
+  if (document.fullscreenEnabled) {
+    items.push('-', action('full', document.fullscreenElement ? '전체화면 종료' : '전체화면으로 전환하기', toggleBoardFullscreen));
   }
   menu(anchor, items);
 }
 
+// 복제·복원할 때 섹션 ID가 새로 생기므로 원래 카드 순서로 배경을 연결해요.
+async function restorePageSettings(res, original, sections, changes = {}) {
+  try {
+    if (sections.length && (original.canvasFirstPage || original.canvasPageBackgrounds)) {
+      const copy = await api.getBoard(res.slug, S.token, res.admin_key);
+      const sorted = list => [...list].sort((a,b) => a.position - b.position);
+      const next = sorted(copy.sections);
+      if (next.length !== sections.length) throw new Error('카드 수가 달라요.');
+      const ids = new Map(sorted(sections).map((s,i) => [s.id,next[i].id]));
+      changes.canvasFirstPage = ids.get(original.canvasFirstPage) || next[0].id;
+      changes.canvasPageBackgrounds = Object.fromEntries(Object.entries(original.canvasPageBackgrounds || {})
+        .filter(([id]) => ids.has(id)).map(([id,color]) => [ids.get(id),color]));
+    }
+    if (Object.keys(changes).length) await api.updateBoard(res.slug, res.admin_key, {settings:changes});
+    return true;
+  } catch {
+    toast('새 보드는 만들었지만 카드 배경이나 설정을 모두 옮기지 못했어요.', true);
+    return false;
+  }
+}
+
 function remakeModal() {
+  const canvas = S.board.layout === 'canvas';
   const m = modal({
-    title: '📑 보드 복제 (리메이크)',
-    body: `<p class="muted" style="margin-top:0">설정, 배경, 섹션을 그대로 복사한 새 보드를 만들어요. 다음 반이나 다음 연수에 다시 쓸 때 좋아요.</p>
-      <div class="field"><label for="rm-title">새 보드 제목</label><input type="text" id="rm-title" maxlength="200" value="${esc(S.board.title + ' (복사본)')}" /></div>
-      <label class="switch-row"><span class="sw-text"><b>글도 함께 복사</b><span>공개된 글을 모두 옮겨요 (반응, 댓글은 빼고)</span></span>
-        <span class="toggle"><input type="checkbox" id="rm-posts" /><span></span></span></label>`,
-    foot: `<button class="btn" data-close>취소</button><button class="btn primary" id="rm-go">복제하기</button>`,
+    title: canvas ? '샌드박스 복제' : '보드 복제',
+    body: `<div class="board-panel">
+      <div class="field"><label for="rm-title">${canvas ? '새 샌드박스 제목' : '새 게시판 제목'}</label><input type="text" id="rm-title" maxlength="200" value="${esc(S.board.title + ' 복사본')}" /></div>
+      <div class="field"><span class="label">복사 대상</span>
+        <div class="panel-block">
+          <label class="switch-row"><span class="sw-text"><b>${canvas ? '개체' : '게시물'}</b><span>작성자 정보가 포함된 공개 글을 복사해요.</span></span>
+            <span class="toggle"><input type="checkbox" id="rm-posts" ${canvas ? 'checked' : ''} /><span></span></span></label>
+          ${canvas ? `<label class="switch-row">배경 화면<span class="toggle"><input type="checkbox" id="rm-wall" checked><span></span></span></label>
+          <label class="switch-row">즐겨찾기에 추가<span class="toggle"><input type="checkbox" id="rm-star"><span></span></span></label>` :
+          '<div class="switch-row">설정과 배경 화면 <span class="muted">포함</span></div>'}
+          <div class="switch-row">${canvas ? '카드와 설정' : '섹션'} <span class="muted">포함</span></div>
+          <div class="switch-row">댓글과 반응 <span class="muted">제외</span></div>
+        </div>
+      </div>
+    </div>`,
+    foot: `<button class="btn primary" id="rm-go">복제</button>`,
   });
+  $('#rm-title', m).focus();
   $('#rm-go', m).onclick = async (e) => {
     e.target.disabled = true;
     try {
+      const original = settings(), sections = sortedSections();
       const res = await api.remakeBoard(S.slug, S.adminKey, $('#rm-title', m).value.trim(), $('#rm-posts', m).checked);
       ls.set('cb-admin-' + res.slug, res.admin_key);
+      const ok = await restorePageSettings(res, original, sections, canvas && !$('#rm-wall',m).checked ? { background:'sky', backgroundImage:'' } : {});
+      if (canvas && $('#rm-star',m).checked && !isBookmarked(res.slug,api.mode)) toggleBookmark(res.slug,api.mode);
       rememberBoard(res.board, true);
       m._close();
-      toast('복제했어요!');
+      if (ok) toast('복제했어요!');
       location.hash = '#/b/' + res.slug;
     } catch (err) {
       toast(errMsg(err), true);
@@ -2787,7 +3536,8 @@ function remakeModal() {
   };
 }
 
-async function copyPostModal(p) {
+async function copyPostModal(p, linkOnly = false) {
+  const postLink = itemUrl('post', p.id);
   const local = ls.get('cb-my-boards', []).filter((b) => b.slug !== S.slug && (ls.get('cb-admin-' + b.slug) || ls.get('cb-teacher-key')));
   let list = local.map((b) => ({ slug: b.slug, title: b.title, icon: b.icon }));
   const tk = ls.get('cb-teacher-key');
@@ -2797,7 +3547,7 @@ async function copyPostModal(p) {
     } catch {}
   }
   const m = modal({
-    title: '📋 다른 보드로 복사',
+    title: linkOnly ? '다른 보드로 링크 전송' : '다른 보드로 복사',
     body: list.length
       ? `<div class="board-list">${list.map((b) => `<button class="board-item" data-slug="${esc(b.slug)}"><div class="bi-icon">${esc(b.icon)}</div><div class="bi-text"><div class="bi-title">${esc(b.title)}</div></div></button>`).join('')}</div>`
       : '<p class="muted">복사할 수 있는 다른 보드가 없어요. 내가 관리하는 보드만 고를 수 있어요.</p>',
@@ -2806,14 +3556,19 @@ async function copyPostModal(p) {
     const b = e.target.closest('[data-slug]');
     if (!b) return;
     const target = b.dataset.slug;
+    if (linkOnly && !confirm('선택한 보드에 이 게시물의 링크를 올릴까요? 링크가 있는 사람은 현재 보드에 들어올 수 있어요.')) return;
+    b.disabled = true;
     try {
-      await api.createPost(target, S.token, {
+      await api.createPost(target, S.token, linkOnly ? {
+        title: p.title || '게시물 링크', attachment: { type: 'link', url: postLink, name: '게시물 열기' }, author_name: userName() || S.name,
+      } : {
         title: p.title, body: p.body, attachment: p.attachment, color: p.color, author_name: p.author_name,
         lat: p.lat, lng: p.lng, place: p.place,
       }, ls.get('cb-admin-' + target) || tk);
       m._close();
-      toast('복사했어요.');
+      toast(linkOnly ? '링크를 전송했어요.' : '복사했어요.');
     } catch (err) {
+      b.disabled = false;
       toast(errMsg(err), true);
     }
   });
@@ -2872,11 +3627,17 @@ async function vote(p, choice) {
 
 let slideIdx = 0;
 let slideTimer = null;
-function slideshow() {
-  const list = orderedPosts();
+function slideItems() {
+  if (!sandbox) return orderedPosts();
+  return sandbox.pages.list();
+}
+
+function slideshow(firstId = null) {
+  if (sandbox) firstId = S.posts.get(firstId)?.section_id || sandbox.pages.id;
+  const list = slideItems();
   if (!list.length) return toast('보여 줄 글이 없어요.');
   closeAll();
-  slideIdx = 0;
+  slideIdx = firstId ? Math.max(0, list.findIndex((p) => p.id === firstId)) : 0;
   const el = document.createElement('div');
   el.className = 'slideshow';
   el.tabIndex = -1;
@@ -2889,7 +3650,7 @@ function slideshow() {
 function drawSlide() {
   const el = $('.slideshow');
   if (!el) return;
-  const list = orderedPosts();
+  const list = slideItems();
   if (!list.length) return closeSlides();
   slideIdx = Math.max(0, Math.min(slideIdx, list.length - 1));
   const p = list[slideIdx];
@@ -2898,14 +3659,27 @@ function drawSlide() {
   const playing = $('.ss-video iframe, .slideshow video, .slideshow audio', el);
   const keepMedia = playing && el.dataset.post === p.id;
   el.dataset.post = p.id;
-  const top = `<div class="ss-top"><span>${esc(S.board.icon)} ${esc(S.board.title)}${sec ? ' · ' + esc(sec) : ''}</span><span class="spacer"></span>
-      <span>${slideIdx + 1} / ${list.length}</span>
+  const top = `<div class="ss-top"><span class="ss-qr" aria-label="보드 참여 QR 코드">${qrSvg(boardUrl())}</span><span class="ss-board">${esc(S.board.icon)} ${esc(S.board.title)}${sec ? ' · ' + esc(sec) : ''}</span><span class="spacer"></span>
+      <details class="ss-cover">
+        <summary><span>표지</span><span><img src="assets/wordmark.svg" width="36" alt="우리 보드"> <span class="sr">표지 닫기</span></span></summary>
+        <div class="ss-heading">
+          <span>${esc(LAYOUTS[S.board.layout]?.name || '우리 보드')}</span>
+          <h2>${esc(S.board.title)}</h2>
+        </div>
+      </details>
+      <span class="ss-index">${slideIdx + 1} / ${list.length}</span>
       <button class="icon-btn" data-ss="auto" title="자동 넘기기">${slideTimer ? '⏸' : '⏵'}</button>
-      <button class="icon-btn" data-ss="close" title="닫기 (Esc)">✕</button></div>`;
+      <button class="icon-btn" data-ss="close" title="닫기 (Esc)"><svg class="ui-icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>`;
+  if (sandbox) {
+    el.innerHTML = `${top}<div class="ss-stage sb-stage">${sandbox.slide(p.id)}</div>
+      <button class="ss-nav prev" data-ss="prev" aria-label="이전 카드">‹</button>
+      <button class="ss-nav next" data-ss="next" aria-label="다음 카드">›</button>`;
+    return;
+  }
   const att = p.attachment ? `<div class="ss-att ${youtubeId(p.attachment.url || '') ? 'ss-video' : ''}">${attachmentHtml(p.attachment, true, p)}</div>` : '';
   const text = `<div class="ss-text c-${esc(p.color || 'white')}">
       ${p.title ? `<h2>${esc(p.title)}</h2>` : ''}
-      ${p.body ? `<div class="ss-body">${fmt(p.body)}</div>` : ''}
+      ${bodyText(p) ? `<div class="ss-body">${fmt(bodyText(p))}</div>` : ''}
       ${p.place ? `<div class="post-place">📍 ${esc(p.place)}</div>` : ''}
       <div class="ss-meta">${st.showAuthor && p.author_name ? avatarHtml(p.author_name, p.author_avatar, 'ava sm') + ' <b>' + esc(p.author_name) + '</b>' : ''}
         ${isPublic(p) ? `<span class="post-foot" data-id="${p.id}">${reactionsHtml(p)}</span>` : ''}</div></div>`;
@@ -2939,7 +3713,7 @@ document.addEventListener('click', (e) => {
       slideTimer = null;
     } else {
       slideTimer = setInterval(() => {
-        slideIdx = (slideIdx + 1) % Math.max(1, orderedPosts().length);
+        slideIdx = (slideIdx + 1) % Math.max(1, slideItems().length);
         drawSlide();
       }, 6000);
     }
@@ -3021,13 +3795,14 @@ async function goDrive(pending, fresh) {
 function archiveModal({ auto = null, del = false } = {}) {
   const canDrive = api.auth.available;
   const m = modal({
-    title: '🗄️ 보관하기',
-    body: `<p class="muted" style="margin-top:0">글, 사진, 파일, 댓글을 <b>파일 한 개</b>로 묶어 저장해요. 인터넷 없이도 열어 볼 수 있고, 나중에 홈 화면의 <b>보관함 불러오기</b>로 다시 보드로 만들 수 있어요.</p>
+    title: '보관하기',
+    body: `<div class="panel-block archive-info"><svg class="ui-icon" aria-hidden="true"><use href="#i-archive"/></svg><p>글, 사진, 파일, 댓글을 <b>파일 한 개</b>로 묶어 저장해요. 인터넷 없이도 열어 볼 수 있고, 나중에 홈 화면의 <b>보관함 불러오기</b>로 다시 보드로 만들 수 있어요.</p>
       ${canDrive ? '<p class="muted">구글 드라이브에 보관하면 <b>"우리 보드 보관함"</b> 폴더에 저장돼요. 처음 한 번은 구글 계정 연결 화면이 나와요.</p>' : ''}
-      <label class="switch-row"><span class="sw-text"><b>보관한 뒤 이 보드 지우기</b><span>저장 공간을 비워요. 보관 파일로 언제든 다시 만들 수 있어요.</span></span>
+      </div>
+      <label class="switch-row panel-block"><span class="sw-text"><b>보관한 뒤 이 보드 지우기</b><span>저장 공간을 비워요. 보관 파일로 언제든 다시 만들 수 있어요.</span></span>
         <span class="toggle"><input type="checkbox" id="ar-del" ${del ? 'checked' : ''} /><span></span></span></label>
       <div class="ar-msg" id="ar-msg" aria-live="polite"></div>`,
-    foot: `<button class="btn" id="ar-down">💾 내 컴퓨터에 내려받기</button>${canDrive ? '<button class="btn primary" id="ar-drive">☁️ 구글 드라이브에 보관</button>' : ''}`,
+    foot: `<button class="btn" id="ar-down"><svg class="ui-icon" aria-hidden="true"><use href="#i-download"/></svg>내 컴퓨터에 내려받기</button>${canDrive ? '<button class="btn primary" id="ar-drive"><svg class="ui-icon" aria-hidden="true"><use href="#i-archive"/></svg>구글 드라이브에 보관</button>' : ''}`,
   });
   const msgEl = $('#ar-msg', m);
   const msg = (t, err = false) => {
@@ -3120,9 +3895,10 @@ async function restoreFlow(getText) {
       try {
         const res = await restoreArchive({ api, data, onProgress: msg });
         ls.set('cb-admin-' + res.slug, res.admin_key);
+        const ok = await restorePageSettings(res, data.board.settings || {}, data.sections || []);
         rememberBoard(res.board, true);
         m._close();
-        toast(res.failed ? `불러왔어요. 파일 ${res.failed}개는 올리지 못했어요.` : '보드로 불러왔어요!', !!res.failed);
+        if (ok) toast(res.failed ? `불러왔어요. 파일 ${res.failed}개는 올리지 못했어요.` : '보드로 불러왔어요!', !!res.failed);
         location.hash = '#/b/' + res.slug;
       } catch (err) {
         msg(errMsg(err), true);
@@ -3210,6 +3986,21 @@ document.addEventListener('click', async (e) => {
       return newBoardModal(el.dataset.layout, el.dataset.template != null ? +el.dataset.template : undefined);
     case 'login':
       return login();
+    case 'demo-name': {
+      if (api.mode !== 'demo') return;
+      const m = modal({
+        title: '체험 모드',
+        body: `<div class="field"><label for="demo-name">새 글에 표시할 이름</label><input type="text" id="demo-name" maxlength="40" value="${esc(S.name)}" placeholder="이름 (선택)"><small>이 브라우저에만 저장돼요.</small></div>`,
+        foot: '<button class="btn" data-close>취소</button><button class="btn primary" id="demo-save">저장</button>',
+      });
+      $('#demo-save', m).onclick = () => {
+        S.name = $('#demo-name', m).value.trim();
+        ls.set('cb-name', S.name);
+        m._close();
+        render();
+      };
+      return;
+    }
     case 'user-menu':
       return menu(el, [
         { label: `${userName()} (${S.user?.email || ''})` },
@@ -3310,6 +4101,10 @@ document.addEventListener('click', async (e) => {
       return qrFull();
     case 'settings':
       return settingsModal();
+    case 'activity':
+      return activityModal();
+    case 'board-full':
+      return toggleBoardFullscreen();
     case 'board-menu':
       return boardMenu(el);
     case 'drive-list':
@@ -3324,16 +4119,9 @@ document.addEventListener('click', async (e) => {
       if (t && t.trim()) addSection(t.trim());
       return;
     }
-    case 'section-menu': {
-      const id = el.dataset.id;
-      return menu(el, [
-        { text: '✏️ 이름 바꾸기', run: () => renameSection(id) },
-        { text: '◀ 왼쪽으로', run: () => moveSection(id, -1) },
-        { text: '▶ 오른쪽으로', run: () => moveSection(id, 1) },
-        '-',
-        { text: '🗑️ 섹션 지우기', danger: true, run: () => deleteSection(id) },
-      ]);
-    }
+    case 'section-menu':
+      if (isAdmin()) return sectionMenu(el);
+      return;
     case 'rename-section':
       return renameSection(el.dataset.id);
     case 'delete-section':
