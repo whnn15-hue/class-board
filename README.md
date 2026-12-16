@@ -6,7 +6,7 @@
 
 ## 지금 설치된 곳
 
-- 사이트: https://class-board-kr.netlify.app
+- 사이트: https://class-board-kr.netlify.app (Vercel로 옮기는 중)
 - Supabase 프로젝트: `qhralhkxtcgmwnwgknyf` (서울, ap-northeast-2)
 - MCP 서버: `https://qhralhkxtcgmwnwgknyf.supabase.co/functions/v1/mcp?key=…` (키는 저장소에 없어요)
 

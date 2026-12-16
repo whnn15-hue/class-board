@@ -1,0 +1,34 @@
+# Supabase 무료 프로젝트는 일주일 동안 아무도 안 쓰면 잠들어요.
+# 사흘마다 한 번 서버를 불러서 깨워 두고, 아무 데서도 안 쓰는 사진 파일도 정리해요.
+# 손으로 돌리려면: GitHub 저장소 > Actions > "Supabase 깨워 두기" > Run workflow
+name: Supabase 깨워 두기
+
+on:
+  schedule:
+    - cron: '37 18 */3 * *' # 사흘마다, 한국 시간 새벽 3시 37분
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: web/config.js
+          sparse-checkout-cone-mode: false
+      - name: 서버 깨우기와 파일 정리
+        run: |
+          URL=$(grep -oE "https://[a-z0-9]+\.supabase\.co" web/config.js | head -1)
+          KEY=$(grep -oE "sb_publishable_[A-Za-z0-9_-]+" web/config.js | head -1)
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "web/config.js에 서버 주소가 없어요."; exit 1; fi
+          for i in 1 2 3; do
+            if curl -fsS -X POST "$URL/rest/v1/rpc/get_board" -H "apikey: $KEY" -H "Content-Type: application/json" -d '{"p_slug":"keep-alive"}'; then break; fi
+            echo "다시 시도해요 ($i)"; sleep 20
+          done
+          echo
+          curl -fsS "$URL/functions/v1/cleanup" -H "apikey: $KEY"
+          echo

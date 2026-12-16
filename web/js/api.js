@@ -3,8 +3,11 @@
 
 const cfg = window.CLASS_BOARD_CONFIG || {};
 
+// 주소 끝에 ?demo 를 붙이면 진짜 서버 대신 체험 모드로 열려요 (디자인 작업, 연습용).
+export const forcedDemo = new URLSearchParams(location.search).has('demo');
+
 export function createApi() {
-  if (cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase) {
+  if (!forcedDemo && cfg.supabaseUrl && cfg.supabaseAnonKey && window.supabase) {
     return supabaseApi(cfg.supabaseUrl, cfg.supabaseAnonKey);
   }
   return demoApi();
@@ -66,6 +69,14 @@ function supabaseApi(url, anonKey) {
     votePoll: (postId, token, choice) => rpc('vote_poll', { p_post_id: postId, p_token: token, p_choice: choice }),
     remakeBoard: (slug, adminKey, title, withPosts) =>
       rpc('remake_board', { p_slug: slug, p_admin_key: adminKey, p_title: title || null, p_with_posts: !!withPosts }),
+    importBoard: (data) => rpc('import_board', { p_data: data }),
+    storageBase: `${url}/storage/v1/object/public/uploads/`,
+    // 지운 보드의 사진 파일을 저장 공간에서 비워요 (실패해도 사흘마다 자동 정리가 다시 해요).
+    cleanup(boardId) {
+      return fetch(`${url}/functions/v1/cleanup${boardId ? '?board=' + encodeURIComponent(boardId) : ''}`, {
+        headers: { apikey: anonKey },
+      }).then((r) => r.json()).catch(() => null);
+    },
 
     // 구글 로그인 (선택)
     auth: {
@@ -90,6 +101,37 @@ function supabaseApi(url, anonKey) {
       },
       async signOut() {
         await client.auth.signOut();
+        sessionStorage.removeItem('cb-gtoken');
+      },
+      // 구글 드라이브 보관용: 드라이브 권한까지 받은 구글 접근 열쇠(1시간쯤 유효)
+      async googleToken() {
+        const { data } = await client.auth.getSession();
+        const t = data.session?.provider_token;
+        if (t) {
+          const saved = JSON.parse(sessionStorage.getItem('cb-gtoken') || 'null');
+          if (!saved || saved.t !== t) sessionStorage.setItem('cb-gtoken', JSON.stringify({ t, at: Date.now() }));
+        }
+        const saved = JSON.parse(sessionStorage.getItem('cb-gtoken') || 'null');
+        return saved && Date.now() - saved.at < 50 * 60 * 1000 ? saved.t : null;
+      },
+      forgetGoogleToken() {
+        sessionStorage.removeItem('cb-gtoken');
+      },
+      async signInDrive() {
+        sessionStorage.removeItem('cb-gtoken');
+        const back = location.origin + location.pathname;
+        const { error } = await client.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: back,
+            scopes: 'https://www.googleapis.com/auth/drive.file',
+            queryParams: { prompt: 'consent', include_granted_scopes: 'true' },
+          },
+        });
+        if (error) {
+          if (/not enabled|provider/i.test(error.message)) throw new Error('구글 로그인이 아직 켜져 있지 않아요. 설치 안내의 구글 로그인 단계를 먼저 해 주세요.');
+          throw new Error(error.message);
+        }
       },
     },
 
@@ -589,7 +631,60 @@ function demoApi() {
       return res;
     },
 
-    auth: { available: false, user: async () => null, onChange() {}, async signIn() { fail('체험 모드에서는 로그인할 수 없어요.'); }, async signOut() {} },
+    async importBoard(data) {
+      const bj = data?.board;
+      if (!bj || typeof bj !== 'object') fail('보관 파일이 올바르지 않아요.');
+      const res = await this.createBoard({
+        title: bj.title || '불러온 보드', layout: LAYOUTS.includes(bj.layout) ? bj.layout : 'wall',
+        icon: bj.icon, description: bj.description, settings: bj.settings && typeof bj.settings === 'object' ? bj.settings : {},
+      });
+      const db = load();
+      const nb = boardBySlug(db, res.slug);
+      Object.keys(db.sections).forEach((k) => db.sections[k].board_id === nb.id && delete db.sections[k]);
+      const smap = {};
+      const pmap = {};
+      (data.sections || []).forEach((s, i) => {
+        const ns = { id: uuid(), board_id: nb.id, title: clip(s.title, 200) || '섹션', position: Number(s.position) || i + 1, created_at: now(), updated_at: now() };
+        if (s.id) smap[s.id] = ns.id;
+        db.sections[ns.id] = ns;
+      });
+      if ((nb.layout === 'columns' || nb.layout === 'rows') && !Object.keys(smap).length) {
+        const ns = { id: uuid(), board_id: nb.id, title: '섹션 1', position: 1, created_at: now(), updated_at: now() };
+        db.sections[ns.id] = ns;
+      }
+      (data.posts || []).forEach((p) => {
+        const np = {
+          id: uuid(), board_id: nb.id, section_id: smap[p.section_id] || null, title: clip(p.title, 200), body: clip(p.body, 5000),
+          attachment: cleanAtt(p.attachment), color: COLORS.includes(p.color) ? p.color : 'white', author_name: clip(p.author_name, 40),
+          author_avatar: /^https:/.test(p.author_avatar || '') ? p.author_avatar : '', author_token_hash: '', author_user_id: null,
+          approved: p.approved !== false, position: Number.isFinite(+p.position) ? +p.position : Date.now() / 1000,
+          x: p.x ?? null, y: p.y ?? null, lat: p.lat ?? null, lng: p.lng ?? null, place: clip(p.place, 200),
+          pinned: !!p.pinned, publish_at: p.publish_at || null, connect_to: null, reactions: { count: 0, sum: 0, up: 0, down: 0 },
+          poll_counts: {}, comment_count: 0, created_at: p.created_at || now(), updated_at: now(),
+        };
+        if (p.id) pmap[p.id] = np.id;
+        db.posts[np.id] = np;
+      });
+      (data.posts || []).forEach((p) => {
+        if (p.connect_to && pmap[p.connect_to] && pmap[p.id]) db.posts[pmap[p.id]].connect_to = pmap[p.connect_to];
+      });
+      (data.comments || []).forEach((c) => {
+        if (!pmap[c.post_id] || !String(c.body || '').trim()) return;
+        const nc = { id: uuid(), post_id: pmap[c.post_id], board_id: nb.id, author_name: clip(c.author_name, 40), author_token_hash: '',
+          author_avatar: '', body: clip(c.body, 1000), created_at: c.created_at || now(), updated_at: now() };
+        db.comments[nc.id] = nc;
+        db.posts[nc.post_id].comment_count++;
+      });
+      save(db);
+      return { ...res, board: pub(nb) };
+    },
+    storageBase: null,
+    async cleanup() {
+      return null;
+    },
+
+    auth: { available: false, user: async () => null, onChange() {}, async signIn() { fail('체험 모드에서는 로그인할 수 없어요.'); }, async signOut() {},
+      async googleToken() { return null; }, forgetGoogleToken() {}, async signInDrive() { fail('체험 모드에서는 구글 드라이브를 쓸 수 없어요.'); } },
 
     async youtubeSearch() {
       throw Object.assign(new Error('체험 모드에서는 유튜브 검색을 할 수 없어요.'), { noKey: true });

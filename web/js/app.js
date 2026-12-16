@@ -1,4 +1,5 @@
 import { createApi, sha256, randomHex } from './api.js';
+import { buildArchive, parseArchive, restoreArchive, drive } from './archive.js';
 
 const api = createApi();
 
@@ -415,6 +416,13 @@ function renderHome() {
       <h2>선생님 코드</h2>
       <div id="teacher-box">${teacherBoxHtml()}</div>
 
+      <h2>보관함 불러오기</h2>
+      <p class="muted" style="margin-top:-4px">보관해 둔 보드 파일을 다시 보드로 만들어요.</p>
+      <div class="row-btns">
+        <label class="btn">📂 내 컴퓨터에서 고르기<input type="file" accept=".html,text/html" id="ar-file" hidden /></label>
+        ${api.auth.available ? '<button class="btn" data-act="drive-list">☁️ 구글 드라이브에서 고르기</button>' : ''}
+      </div>
+
       <h2>주소로 들어가기</h2>
       <form class="join-row" data-form="join">
         <input type="text" name="code" placeholder="보드 주소나 코드를 붙여 넣으세요" autocomplete="off" />
@@ -454,13 +462,28 @@ function teacherBoxHtml() {
   }
   return `<div class="muted" style="margin:-4px 0 10px">✅ 선생님 코드로 들어와 있어요. 모든 보드의 관리자예요.
       <button class="btn small" data-act="teacher-logout">이 컴퓨터에서 나가기</button></div>
+    ${api.mode === 'supabase' ? '<div class="storage-use" id="storage-use"></div>' : ''}
     <div class="board-list" id="teacher-boards"><p class="muted">불러오는 중…</p></div>`;
+}
+
+// 사진·파일 저장 공간 (무료 1GB). 부를 때마다 안 쓰는 파일도 정리돼요.
+async function showStorageUse() {
+  const box = $('#storage-use');
+  if (!box) return;
+  const u = await api.cleanup();
+  if (!u || u.error || !$('#storage-use')) return;
+  const limit = 1024 * 1024 * 1024;
+  const pct = Math.min(100, Math.round((u.bytes / limit) * 100));
+  box.innerHTML = `<div class="su-text">📦 사진·파일 저장 공간 <b>${fileSize(u.bytes)}</b> / 1GB 사용 (${pct}%) · 파일 ${u.files}개
+    ${pct >= 70 ? '<span class="badge warn">거의 찼어요. 다 쓴 보드는 보관하고 지워 주세요.</span>' : ''}</div>
+    <div class="su-bar"><i style="width:${Math.max(1, pct)}%" class="${pct >= 70 ? 'hi' : ''}"></i></div>`;
 }
 
 async function loadTeacherBoards() {
   const key = ls.get('cb-teacher-key');
   const box = $('#teacher-boards');
   if (!key || !box) return;
+  showStorageUse();
   try {
     const list = await api.teacherBoards(key);
     box.innerHTML = list.length
@@ -2732,6 +2755,7 @@ function boardMenu(anchor) {
   if (isAdmin()) {
     items.push('-', { text: '⚙️ 보드 설정', run: settingsModal });
     items.push({ text: '📑 보드 복제 (리메이크)', run: remakeModal });
+    items.push({ text: '🗄️ 보관하기 (드라이브 · 내 컴퓨터)', run: () => archiveModal() });
     items.push({ text: '🗑️ 보드 지우기', danger: true, run: deleteBoard });
   }
   menu(anchor, items);
@@ -2947,15 +2971,213 @@ async function deleteBoard() {
   if (t == null) return;
   if (t.trim() !== S.board.title.trim()) return toast('제목이 달라서 지우지 않았어요.', true);
   try {
-    await api.deleteBoard(S.slug, S.adminKey);
-    ls.del('cb-admin-' + S.slug);
-    ls.set('cb-my-boards', ls.get('cb-my-boards', []).filter((b) => b.slug !== S.slug));
+    await removeBoardNow();
     toast('보드를 지웠어요.');
-    location.hash = '#/';
   } catch (err) {
     toast(errMsg(err), true);
   }
 }
+
+async function removeBoardNow() {
+  const id = S.board.id;
+  const slug = S.slug;
+  await api.deleteBoard(slug, S.adminKey);
+  ls.del('cb-admin-' + slug);
+  ls.set('cb-my-boards', ls.get('cb-my-boards', []).filter((b) => b.slug !== slug));
+  api.cleanup(id); // 이 보드 사진 파일도 저장 공간에서 비워요
+  location.hash = '#/';
+}
+
+// ------------------------------------------------------------------
+// 보관하기 (구글 드라이브 · 내 컴퓨터) / 보관함 불러오기
+// ------------------------------------------------------------------
+
+function downloadBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {
+    URL.revokeObjectURL(a.href);
+    a.remove();
+  }, 4000);
+}
+
+// 구글 계정 연결(드라이브 권한) 화면으로 갔다가 돌아오면 하던 일을 이어서 해요.
+async function goDrive(pending, fresh) {
+  const tries = fresh ? 0 : +(sessionStorage.getItem('cb-drive-tries') || 0);
+  if (tries >= 2) {
+    sessionStorage.removeItem('cb-drive-tries');
+    throw new Error('구글 드라이브에 연결하지 못했어요. 연결 화면에서 드라이브 항목에 체크했는지 확인하고 다시 해 주세요.');
+  }
+  sessionStorage.setItem('cb-drive-tries', String(tries + 1));
+  sessionStorage.setItem('cb-drive-pending', JSON.stringify(pending));
+  sessionStorage.setItem('cb-return', location.hash || '#/');
+  await api.auth.signInDrive();
+}
+
+function archiveModal({ auto = null, del = false } = {}) {
+  const canDrive = api.auth.available;
+  const m = modal({
+    title: '🗄️ 보관하기',
+    body: `<p class="muted" style="margin-top:0">글, 사진, 파일, 댓글을 <b>파일 한 개</b>로 묶어 저장해요. 인터넷 없이도 열어 볼 수 있고, 나중에 홈 화면의 <b>보관함 불러오기</b>로 다시 보드로 만들 수 있어요.</p>
+      ${canDrive ? '<p class="muted">구글 드라이브에 보관하면 <b>"우리 보드 보관함"</b> 폴더에 저장돼요. 처음 한 번은 구글 계정 연결 화면이 나와요.</p>' : ''}
+      <label class="switch-row"><span class="sw-text"><b>보관한 뒤 이 보드 지우기</b><span>저장 공간을 비워요. 보관 파일로 언제든 다시 만들 수 있어요.</span></span>
+        <span class="toggle"><input type="checkbox" id="ar-del" ${del ? 'checked' : ''} /><span></span></span></label>
+      <div class="ar-msg" id="ar-msg" aria-live="polite"></div>`,
+    foot: `<button class="btn" id="ar-down">💾 내 컴퓨터에 내려받기</button>${canDrive ? '<button class="btn primary" id="ar-drive">☁️ 구글 드라이브에 보관</button>' : ''}`,
+  });
+  const msgEl = $('#ar-msg', m);
+  const msg = (t, err = false) => {
+    msgEl.textContent = t;
+    msgEl.classList.toggle('bad', err);
+  };
+  const busy = (v) => m.querySelectorAll('.modal-foot .btn').forEach((b) => (b.disabled = v));
+
+  async function run(where, isAuto) {
+    const deleteIt = $('#ar-del', m).checked;
+    const pending = { act: 'archive', slug: S.slug, del: deleteIt };
+    if (deleteIt && !isAuto && !confirm(`보관한 뒤 '${S.board.title}' 보드를 지워요. 계속할까요?`)) return;
+    busy(true);
+    try {
+      let token = null;
+      if (where === 'drive') {
+        token = await api.auth.googleToken();
+        if (!token) {
+          msg('구글 계정 연결 화면으로 가요…');
+          return await goDrive(pending, !isAuto);
+        }
+      }
+      await resync();
+      const file = await buildArchive({
+        storageBase: api.storageBase,
+        board: S.board,
+        sections: sortedSections(),
+        posts: [...S.posts.values()],
+        comments: [...S.comments.values()],
+        onProgress: msg,
+      });
+      if (where === 'drive') {
+        let info;
+        try {
+          info = await drive.upload(token, file, { boardTitle: S.board.title, onProgress: msg });
+        } catch (err) {
+          if (!err.reauth) throw err;
+          api.auth.forgetGoogleToken();
+          msg(err.message);
+          return await goDrive(pending, false);
+        }
+        sessionStorage.removeItem('cb-drive-tries');
+        msgEl.classList.remove('bad');
+        msgEl.innerHTML = `✅ 드라이브에 보관했어요: <b>${esc(info.name)}</b> (${fileSize(file.blob.size)})
+          ${info.webViewLink ? ` <a href="${esc(info.webViewLink)}" target="_blank" rel="noopener">드라이브에서 보기</a>` : ''}`;
+      } else {
+        downloadBlob(file.blob, file.filename);
+        msg(`✅ 내려받았어요: ${file.filename} (${fileSize(file.blob.size)})`);
+        if (deleteIt && !confirm('파일이 잘 저장됐나요? 확인을 누르면 보드를 지워요.')) return busy(false);
+      }
+      if (file.missing) toast(`파일 ${file.missing}개는 가져오지 못해서 원래 주소로 남겼어요.`, true);
+      if (deleteIt) {
+        await removeBoardNow();
+        m._close();
+        toast('보관하고 보드를 지웠어요.');
+        return;
+      }
+      busy(false);
+    } catch (err) {
+      msg(errMsg(err), true);
+      busy(false);
+    }
+  }
+  $('#ar-down', m).onclick = () => run('down');
+  if (canDrive) $('#ar-drive', m).onclick = () => run('drive');
+  if (auto === 'drive') run('drive', true);
+}
+
+async function restoreFlow(getText) {
+  const m = modal({
+    title: '📂 보관함 불러오기',
+    body: '<div class="ar-msg" id="ar-msg" aria-live="polite">파일을 읽는 중…</div>',
+    foot: '<button class="btn" data-close>닫기</button>',
+  });
+  const msgEl = $('#ar-msg', m);
+  const msg = (t, err = false) => {
+    msgEl.textContent = t;
+    msgEl.classList.toggle('bad', err);
+  };
+  try {
+    const data = parseArchive(await getText(msg));
+    const nFiles = Object.keys(data.assets).length;
+    msgEl.innerHTML = `<div class="ar-preview"><span class="ap-icon">${esc(data.board.icon || '📌')}</span>
+        <div><b>${esc(data.board.title)}</b><div class="muted">${esc(LAYOUTS[data.board.layout]?.name || '')} · 글 ${data.posts.length}개 · 댓글 ${data.comments.length}개 · 사진·파일 ${nFiles}개</div>
+        <div class="muted">보관한 날 ${fullDate(data.saved_at)}</div></div></div>
+      <p class="muted">새 보드로 만들어요. 반응(좋아요)과 투표 수는 0부터 다시 시작해요.</p>`;
+    $('.modal-foot', m).innerHTML = '<button class="btn" data-close>취소</button><button class="btn primary" id="ar-go">보드로 불러오기</button>';
+    $('#ar-go', m).onclick = async (e) => {
+      e.target.disabled = true;
+      try {
+        const res = await restoreArchive({ api, data, onProgress: msg });
+        ls.set('cb-admin-' + res.slug, res.admin_key);
+        rememberBoard(res.board, true);
+        m._close();
+        toast(res.failed ? `불러왔어요. 파일 ${res.failed}개는 올리지 못했어요.` : '보드로 불러왔어요!', !!res.failed);
+        location.hash = '#/b/' + res.slug;
+      } catch (err) {
+        msg(errMsg(err), true);
+        e.target.disabled = false;
+      }
+    };
+  } catch (err) {
+    msg(errMsg(err), true);
+  }
+}
+
+async function driveListModal(isAuto) {
+  try {
+    const token = await api.auth.googleToken();
+    if (!token) return await goDrive({ act: 'list' }, !isAuto);
+    const m = modal({ title: '☁️ 드라이브 보관함', body: '<p class="muted">불러오는 중…</p>', wide: true });
+    let files;
+    try {
+      files = await drive.list(token);
+    } catch (err) {
+      if (!err.reauth) throw Object.assign(err, { m });
+      api.auth.forgetGoogleToken();
+      m._close();
+      return await goDrive({ act: 'list' }, false);
+    }
+    sessionStorage.removeItem('cb-drive-tries');
+    $('.modal-body', m).innerHTML = files.length
+      ? `<div class="board-list">${files
+          .map(
+            (f) => `<div class="board-item">
+          <div class="bi-icon">🗄️</div>
+          <div class="bi-text"><div class="bi-title">${esc(f.appProperties?.cbTitle || f.name)}</div>
+            <div class="bi-sub">${esc(f.name)} · ${fileSize(+f.size || 0)} · ${fullDate(f.createdTime)}</div></div>
+          ${f.webViewLink ? `<a class="btn small" href="${esc(f.webViewLink)}" target="_blank" rel="noopener">열기</a>` : ''}
+          <button class="btn small primary" data-file="${esc(f.id)}">불러오기</button></div>`
+          )
+          .join('')}</div>`
+      : '<p class="muted">드라이브 보관함이 비어 있어요. 보드 메뉴의 <b>보관하기</b>로 먼저 보관해 보세요.</p>';
+    m.querySelectorAll('[data-file]').forEach((b) => {
+      b.onclick = () => {
+        m._close();
+        restoreFlow((msg) => drive.download(token, b.dataset.file, msg));
+      };
+    });
+  } catch (err) {
+    if (err.m) $('.modal-body', err.m).innerHTML = `<p class="bad">${esc(errMsg(err))}</p>`;
+    else toast(errMsg(err), true);
+  }
+}
+
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'ar-file' || !e.target.files?.[0]) return;
+  const f = e.target.files[0];
+  e.target.value = '';
+  restoreFlow(() => f.text());
+});
 
 document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]');
@@ -3089,6 +3311,8 @@ document.addEventListener('click', async (e) => {
       return settingsModal();
     case 'board-menu':
       return boardMenu(el);
+    case 'drive-list':
+      return driveListModal();
     case 'scroll-pending': {
       const first = document.querySelector('.post.pending');
       if (first) first.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
@@ -3194,5 +3418,14 @@ setInterval(() => S.slug && !document.querySelector('.modal-back') && scheduleRe
     });
   }
   window.addEventListener('hashchange', route);
-  route();
+  await route();
+
+  // 구글 드라이브 연결 화면에서 돌아왔으면 하던 일(보관하기, 보관함 보기)을 이어서 해요.
+  const pend = JSON.parse(sessionStorage.getItem('cb-drive-pending') || 'null');
+  sessionStorage.removeItem('cb-drive-pending');
+  if (pend && api.auth.available) {
+    if (!(await api.auth.googleToken())) toast('구글 드라이브에 연결하지 못했어요. 다시 해 주세요.', true);
+    else if (pend.act === 'archive' && S.slug === pend.slug && isAdmin()) archiveModal({ auto: 'drive', del: !!pend.del });
+    else if (pend.act === 'list' && !S.slug) driveListModal(true);
+  }
 })();
