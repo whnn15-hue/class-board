@@ -30,12 +30,13 @@
   position: relative; border-radius: 10px; margin-bottom: 6px; overflow-wrap: anywhere;
 }
 .home-side button svg { stroke-width: 1.35; }
-.home-side button + button::before, .create-side label + button::before {
+.home-side button + button::before, .create-side label + button::before,
+.home-side .library-folders button:first-child::before, .home-side .new-folder::before {
   content: ''; position: absolute; left: 38px; top: -3px; right: 6px; background: var(--line); height: 1px;
 }
 .home-side .side-caption { margin: 21px 6px 4px; }
 .home-side .new-folder { font-size: 12px; color: var(--ink-2); }
-.home-side [aria-current=true], .home:has(#home-import:checked) [data-home=import] { color: var(--accent); font-weight: 600; }
+.home-side [aria-current=true] { color: var(--accent); font-weight: 600; }
 .home .home-side button:hover { background: var(--surface); }
 .home .gallery-side label { font-size: 12px; gap: 8px; padding: 7px; }
 .gallery-side input { accent-color: var(--accent); }
@@ -49,6 +50,9 @@
 .recent-board.starred .bi-icon::before { content: '♥'; position: absolute; top: 6px; left: 6px; padding: 2px 4px; font-size: 12px; color: #be144d; background: white; border-radius: 7px; }
 .bi-icon img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; min-height: 0; }
 .recent-board .bi-icon { overflow: hidden; }
+.home .recent-view .bi-sub { display: flex; align-items: baseline; white-space: nowrap; color: #737376; }
+.bi-author { overflow: hidden; text-overflow: ellipsis; }
+.bi-author + time::before { content: ' · '; white-space: pre; }
 .library-menu {
   position: fixed; inset: auto; margin: 0; max-height: calc(100dvh - 25px); width: 184px;
   border-radius: 18px; padding: 4px 10px; border: none; background: #fffc; backdrop-filter: blur(18px);
@@ -124,22 +128,29 @@
   .home:has(:is(#home-teacher,#home-learn):checked) .manage-side { display: flex; gap: 8px; }
   .home .manage-side label { min-height: 42px; }
 
-  /* 데스크톱의 사이드바를 검색창 아래에서 가로로 넘길 수 있어요. */
+  /* 자주 쓰는 메뉴 여섯 개는 한눈에 보이게 하고, 추가한 폴더만 가로로 넘겨요. */
   .home .library-search { margin-bottom: 8px; }
   .home .library-search input { height: 40px; padding-left: 36px; border-radius: 11px; font-size: 16px; }
   .library-search svg { width: 18px; height: 18px; top: 11px; left: 10px; pointer-events: none; }
-  #library-tabs, .home:has(#home-gallery:checked) .gallery-side {
+  #library-tabs { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 2px; padding-bottom: 6px; }
+  .library-folders:not(:empty), .home:has(#home-gallery:checked) .gallery-side {
     display: flex; overflow-x: auto; gap: 3px; padding-bottom: 6px; scroll-padding-inline: 6px;
   }
+  .library-folders:empty { display: none; }
+  .library-folders { grid-column: 1 / -1; }
+  .home #library-tabs .new-folder { grid-area: 1 / 6; }
   .home:has(#home-gallery:checked) .gallery-side { padding-top: 48px; }
   .home .gallery-side .library-search { position: absolute; inset: 0 0 auto; }
   .home #library-tabs button, .home .gallery-side label {
     width: auto; min-height: 42px; flex: none; white-space: nowrap; gap: 6px;
     padding: 8px; font-size: 14px; margin: 0; background: none;
   }
+  .home #library-tabs > button {
+    flex-direction: column; justify-content: center; white-space: normal;
+    gap: 4px; padding: 6px 0; font-size: clamp(12px, 3.5vw, 14px); line-height: 17px;
+  }
   #library-tabs .ui-icon, .gallery-side input[type=checkbox] { width: 17px; height: 17px; margin: 0; }
-  .home #library-tabs [aria-current=true], .home .gallery-side label:has(:checked),
-  .home:has(#home-import:checked) #library-tabs [data-home=import] { background: var(--surface); }
+  .home #library-tabs [aria-current=true], .home .gallery-side label:has(:checked) { background: var(--surface); }
   .home #library-tabs button:focus-visible, .home .gallery-side label:has(:focus-visible) { outline-offset: -3px; }
   #library-tabs button::before, #library-tabs .side-caption, .home .gallery-side .side-caption { display: none; }
   .home h1 { font-weight: 700; letter-spacing: -.035em; }
@@ -188,9 +199,11 @@
 }
 /* 대시보드의 탐색 영역과 카드 */
 .home .new-item .bi-icon {
-  --rings: #ebecf0 42%, transparent 43% 47%, #ebecf0 48% 72%, transparent 73% 76%, #ebecf0 77% 99%, transparent;
-  background: radial-gradient(60% 120% at -18% -18%, var(--rings)),
-    radial-gradient(60% 120% at 117% 118%, var(--rings)), #f5f6f8;
+  background:
+    radial-gradient(61% 123% at -20% -17%, #ebecf0 43%, transparent 44% 51%, #ebecf0 52% 74%, transparent 75% 80%, #ebecf0 81% 99%, transparent),
+    radial-gradient(57% 115% at 117% 117%, #ebecf0 37%, transparent 38% 46%, #ebecf0 47% 72%, transparent 73% 78%, #ebecf0 79% 99%, transparent),
+    #f5f6f8;
+  color: #81848a;
 }
 @media (min-width: 761px) {
   .home .home-side {
@@ -199,6 +212,8 @@
   }
   .home .home-side :focus-visible, .home .home-side label:has(.sr:focus-visible) { outline-offset: -3px; }
   .home h1 { font-weight: 700; }
+  .home .recent-view h1 { letter-spacing: 0; font-size: 29px; }
+  .home .recent-view .new-item .bi-title { color: var(--ink-2); }
   .home h2 { font-weight: 650; }
   .home .layout-grid button > span:nth-child(2) { padding: 10px 6px 3px; }
   .home .recent-board > button { right: -4px; margin-top: 50.5%; }
@@ -207,6 +222,7 @@
   .home .recent-view .new-item .bi-title { margin-top: 10px; font-weight: 500; }
 }
 @media (min-width: 761px) and (max-width: 1799px) {
+  .home #list-title { position: relative; top: 1px; letter-spacing: -.005em; }
   .home h2 { font-size: 15px; letter-spacing: -.025em; margin-left: 7px; }
   .home .home-top { font-size: 12.25px; line-height: 16px; font-weight: 500; }
   .home .logo button { gap: 5px; padding-right: 4px; font-weight: 650; }
@@ -219,7 +235,7 @@
   .home .library-search { margin-bottom: 15px; }
   .home .library-search input { font-size: 11.5px; }
   .home .library-search .ui-icon { width: 16px; height: 16px; top: 5px; }
-  .home .home-side .side-caption { margin: 20px 6px 3px; font-size: 11px; line-height: 14px; }
+  .home .home-side .side-caption { margin: 22px 6px 4px; font-size: 11px; line-height: 14px; }
   .home .create-side label + button { margin-top: 3px; }
   .home .gallery-side label { padding: 7px 9px; gap: 9px; line-height: 19px; }
   .home .gallery-side input[type=checkbox] { width: 13px; height: 13px; margin: 0; }
@@ -265,4 +281,43 @@
   .home .lesson-cards button { font-size: 18px; }
   .home .library-search input { height: 34px; }
   .home .library-search svg { top: 7px; }
+  .home {
+    grid-template-columns: 214px minmax(0,1fr); column-gap: 56px;
+    padding-inline: clamp(0px, (100% - 1856px) / 2, 32px);
+  }
+  .home .home-top { min-height: 46px; padding-block: 5px; gap: 16px; font-size: 15px; }
+  .home .logo { font-size: 15px; gap: 14px; margin-right: 3px; }
+  .home .home-top label:has(#home-recent) { padding: 9px 7px; margin-right: 6px; }
+  .home .home-top label:not(.make-link):has(:checked) { background: var(--surface); color: var(--ink); }
+  .home .home-top .home-gear { padding: 7px; }
+  .home .dashboard-profile .ava { width: 25px; height: 25px; font-size: 14px; }
+  .home:has(#home-recent:checked) .home-side p { margin-block: 23px 24px; min-height: 72px; line-height: 24px; }
+  .home .library-side .library-search { margin-bottom: 19px; }
+  .home .library-side input { height: 32px; padding-left: 36px; font-size: 14px; border-radius: 11px; }
+  .home .library-side .library-search svg { top: 7px; left: 9px; width: 18px; height: 18px; }
+  .home .library-side button { min-height: 42px; gap: 17px; }
+  .home .library-side button svg { width: 22px; height: 22px; }
+  .home .library-side button::before { left: 44px; right: 8px; }
+  .home .library-side .side-caption { margin: 28px 6px 5px; font-size: 14px; }
+  .home .library-side .new-folder { font-size: 15px; }
+  .home .home-content, .home .home-lessons { padding-top: 18px; }
+  .home .recent-view h1 { font-size: 35px; line-height: 45px; letter-spacing: .01em; margin-bottom: 25px; }
+  .home .recent-view h1 small button { font-size: 15px; padding: 5px 8px; }
+  .home .recent-view h1 small button:last-child { padding-right: 3px; }
+  .home .recent-view .board-list { gap: 20px 16px; }
+  /* 큰 화면에서는 마지막 열이 반올림 오차를 흡수해 메뉴가 잘리지 않게 해요. */
+  @supports (width: round(up, 1cqw, 1px)) {
+    .home .recent-view .board-list {
+      container-type: inline-size;
+      grid-template-columns: repeat(5,round(up, (100% - 80px) / 6, 1px)) minmax(0,1fr);
+    }
+    .home .recent-view .bi-icon { height: round(up, (100cqw - 80px) / 12, 1px); }
+  }
+  .home .recent-view .bi-icon { border-radius: 8px; }
+  .home .recent-board > button { right: 0; margin-top: 52%; width: 24px; }
+  .home .recent-board > button .ui-icon { width: 19px; height: 19px; }
+  .home .recent-view .bi-text { padding-top: 12px; min-height: 71px; }
+  .home .recent-view .bi-title { font-size: 14.5px; margin: 0 26px 2px 6px; line-height: 20px; }
+  .home .recent-view .new-item .bi-title { margin-top: 12px; }
+  .home .recent-view .bi-sub { font-size: 12px; line-height: 17px; margin: 0 6px; }
 }

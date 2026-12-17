@@ -200,8 +200,9 @@ export function createPages(ctx) {
     anchor.closest('.canvas-pages').append(dialog);
     dialog.showModal();
     const r = anchor.getBoundingClientRect();
-    const x = Math.max(8, Math.min(innerWidth - dialog.offsetWidth - 8, r.right - 2));
-    const y = Math.max(8, Math.min(innerHeight - dialog.offsetHeight - 8, r.bottom - dialog.offsetHeight));
+    const inset = Math.min(22, (innerHeight - dialog.offsetHeight) / 2);
+    const x = Math.max(8, Math.min(innerWidth - dialog.offsetWidth - 8, r.right - 1));
+    const y = Math.max(inset, Math.min(innerHeight - dialog.offsetHeight - inset, r.bottom - dialog.offsetHeight));
     dialog.style.left = x + 'px';
     dialog.style.top = y + 'px';
     return dialog;

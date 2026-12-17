@@ -16,9 +16,9 @@ const icons = {
   pan: 'M6 12V7a1.6 1.6 0 0 1 3.2 0v5-9a1.6 1.6 0 0 1 3.2 0v9-7a1.6 1.6 0 0 1 3.2 0v7-4a1.6 1.6 0 0 1 3.2 0v7a7 7 0 0 1-13 4l-4-6Q1 10 4 11l2 3',
   laser: 'M10 11l8 9 2-2-9-8zM7 3v2m-4 3H1m2-5 1.5 1.5m7-1.5L10 5m-5 6-2 2m4 0v3m6-9h3',
   select: 'M6 3l13 11h-7l-6 5zM11 13l4 8',
-  pen: 'M5 20l7-17 7 17m-12-5h10M9 10h6m-5-2h4m-3-2h2',
+  pen: 'M6 17 11 3q1-2 2 0l5 14M8 12h8M9 9h6m-5-3h4M4 21l1-3h14l1 3',
   text: 'M4 7V4h16v3M12 4v16m-3 0h6',
-  note: 'M4 4h10l6 6v10H4zM14 4v6h6',
+  note: 'M4 4h10l6 6v10H4zM14 4v6h6M7 17h10',
   shape: 'M14 3l7 11H8zM9 10a6 6 0 1 0 5 5',
   arrow: 'M4 20 20 4M8 4h12v12',
   image: 'M21 12v7a2 2 0 0 1-2 2H5q-2 0-2-2V5q0-2 2-2h7M3 17l6-7 5 6 2-2 5 5M18 2v8m-4-4h8',
@@ -26,6 +26,13 @@ const icons = {
   paint: 'M21 13v6a2 2 0 0 1-2 2H5q-2 0-2-2V5q0-2 2-2h6M3 17l6-7 5 6 2-2 5 5M18 1l1.5 4.5L24 7l-4.5 1.5L18 13l-1.5-4.5L12 7l4.5-1.5Z',
   compose: 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M8 12h.2M12 12h.2M16 12h.2',
   search: 'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+  clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2',
+  smile: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M8 9v1m8-1v1M7 14q5 7 10 0',
+  animal: 'M6 7a3 3 0 1 1 4-3M18 7a3 3 0 1 0-4-3M20 13a8 8 0 1 1-16 0 8 8 0 1 1 16 0M9 11v1m6-1v1m-5 3h4l-2 2z',
+  pizza: 'M4 4q13-3 17 11L4 22zM4 8q10-3 13 9M8 12h1m2 3h1',
+  ball: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 7l5 4-2 5H9l-2-5zM12 7V2m5 9 4-2M7 11 3 9m6 7-3 4m9-4 3 4',
+  car: 'M4 10l2-6h12l2 6M4 10h16l2 3v5H2v-5zM5 18v3m14-3v3M6 14h2m8 0h2',
+  heart: 'M12 21C5 15 2 12 2 8a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 4-3 7-10 13z',
   check: 'M5 12l5 5L20 7',
 };
 const names = {
@@ -48,12 +55,14 @@ const shapes = {
   bubble: ['말풍선', 'M12 71Q6 62 6 44C6-9 94-9 94 44Q94 93 32 84L6 94Z'],
 };
 const emoji = [
-  ['웃는 얼굴과 사람', '😀 😃 😄 😁 😆 😅 🤣 😂 🥹 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😋 😛 🤪 🤔 🤓 😎 🥳 🤩 🫡 😴 😢 😭 😡 🤯 😱 😶 😳 👋 👏 🙌 🤝 👍 👎 ✌️ 🤟 🙏 ✍️ 🧑‍🏫 🧑‍🎓 🏃 🕺'],
+  ['웃는 얼굴과 사람', '😀 😃 😄 😁 😆 🥹 😅 😂 🤣 🥲 ☺️ 😊 😇 🙂 🙃 😉 😌 😍 🥰 😘 😗 😙 😚 😋 😛 😝 😜 🤪 🤨 🧐 🤓 😎 🥸 🤩 🥳 😏 😒 😞 😔 😟 😕 🙁 ☹️ 😣 😖 😫 😩 🥺 😢 😭 😤 😠 😡 🤬 🤯 😳 🥵 🥶 😱 😨 😰 😥 😓 🤗 🤔 🫡 🤭 🤫 😶 😴 👋 👏 🙌 🤝 👍 👎 ✌️ 🤟 🙏 ✍️ 🧑‍🏫 🧑‍🎓 🏃 🕺'],
   ['동물과 자연', '🐶 🐱 🐭 🐹 🐰 🦊 🐻 🐼 🐯 🐮 🐷 🐸 🐵 🐥 🐧 🐢 🐬 🐳 🦕 🦖 🦄 🦋 🐞 🐝 🌱 🌿 🍀 🌳 🌷 🌹 🌻 🌸 ☀️ 🌙 ⭐ 🌟 ✨ ⚡ 🌈 ☔ ❄️ 🔥'],
   ['음식', '🍎 🍊 🍋 🍇 🍓 🍒 🥝 🥕 🥦 🌽 🍞 🥐 🍕 🍔 🍟 🍙 🍜 🍦 🍩 🎂 🍪 🥛 🧃'],
-  ['놀이와 학교', '⚽ 🏀 🏈 ⚾ 🎾 🏓 🏆 🏅 🎯 🎨 🎼 🎤 🎧 🎸 🎹 🥁 🎲 🧩 ✏️ 📝 📚 📐 🔍 🎒 🏫 🏠 🚲 🚀 ☎️ 📷 💡 ⏰ 🎁 🎉 🎈'],
+  ['놀이와 학교', '⚽ 🏀 🏈 ⚾ 🎾 🏓 🏆 🏅 🎯 🎨 🎼 🎤 🎧 🎸 🎹 🥁 🎲 🧩 ✏️ 📝 📚 📐 🔍 🎒 🏫 🏠 ☎️ 📷 💡 ⏰ 🎁 🎉 🎈'],
+  ['교통과 여행', '🚗 🚕 🚌 🚎 🏎️ 🚓 🚑 🚒 🚐 🚚 🚜 🏍️ 🚲 🛴 🚂 🚆 🚝 🚇 ✈️ 🚁 🚀 ⛵ 🚢 🛶 🏝️ ⛰️ 🗺️ 🧳'],
   ['기호와 마음', '❤️ 🧡 💛 💚 💙 💜 🤍 🖤 💔 💗 💖 💯 ✅ ❌ ⭕ ❗ ❓ 🔵 🔴 🟢 🟠 🟡 🟣 ⬆️ ⬇️ ⬅️ ➡️ 🔔 📌'],
 ].map(([title, items]) => [title, items.split(' ')]);
+const stickerIcons = ['clock','smile','animal','pizza','ball','car','heart'];
 const keywords = {
   '🐶':'강아지 개', '🐱':'고양이', '🐰':'토끼', '🐻':'곰', '🦊':'여우', '🐥':'병아리',
   '🌈':'무지개', '🌸':'벚꽃', '🌷':'튤립 꽃', '☀️':'해 태양', '🌙':'달', '⭐':'별', '🌟':'별',
@@ -216,7 +225,7 @@ export function createTools(ctx) {
     if (active === 'sticker') {
       return `<div class="sb-sticker-search">${svgIcon('search')}<input type="search" aria-label="스티커 검색" placeholder="스티커 검색" maxlength="50"></div>
         <div class="sb-sticker-list">${stickerList(recent)}</div>
-        <div class="sb-sticker-nav">${[['모두', ['◷']], ...emoji].map(([group, entries],i) => option('page', i-1, group, entries[0], i===0)).join('')}</div>`;
+        <div class="sb-sticker-nav">${[['모두'], ...emoji].map(([group],i) => option('page', i-1, group, svgIcon(stickerIcons[i]), i===0)).join('')}</div>`;
     }
     const s = styles[active];
     if (!s) return '';

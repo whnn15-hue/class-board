@@ -300,6 +300,7 @@ textarea { resize: vertical; min-height: 110px; line-height: 1.5; }
 
 /* 배경은 사용자가 고른 사진을 우선해요. 기본 하늘색 테마는 썸네일과 보드에 같은 노을을 써요. */
 .board-page { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; }
+.board-scroll { display: contents; }
 .board-page:not(.photo-bg):has(.bh-text[data-wallpaper=sky]),
 .bi-icon[data-wallpaper=sky], [data-bg=sky] {
   background: var(--sky) fixed !important;
@@ -1161,8 +1162,15 @@ img.c-ava { object-fit: cover; }
 .map-pop .mp-body { font-size: 13px; margin: 4px 0 8px; white-space: pre-wrap; }
 .map-notes .locked-note { margin: -6px 0 10px; }
 @media (max-width: 760px) {
-  .layout-map { flex-direction: column; height: auto; margin-bottom: 0; }
-  .map-box { flex: none; height: 56vh; }
+  .layout-map { flex-direction: column; height: auto; margin: 0 -12px; gap: 0; }
+  .map-box {
+    flex: none; min-height: min(300px,58dvh); height: calc(100dvh - 278px); border-radius: 0; box-shadow: none;
+  }
+  .layout-map .map-side { border-radius: 0; box-shadow: none; }
+  .layout-map .leaflet-popup-content-wrapper { border-radius: 9px; }
+  .layout-map .leaflet-popup-content { margin: 10px; min-width: min(61vw,260px); max-width: min(61vw,260px); }
+  .layout-map .map-pop { overflow-wrap: anywhere; max-height: min(46dvh,320px); overflow: auto; }
+  .layout-map .map-pop img { max-height: 38dvh; }
   .map-side { width: auto; }
 }
 
@@ -1591,6 +1599,7 @@ input[type=datetime-local], input[type=number] { border: 1px solid var(--line); 
   .post-meta .icon-btn { width: 36px; height: 36px; }
   .post-meta .time { font-size: 11px; }
   .rx-btn, .add-comment { min-height: 38px; padding-inline: 7px; }
+  .board-body .post-foot .add-comment { flex: none; }
   .fab { height: 50px; right: 16px; }
   .menu > button, .option-list button { min-height: 40px; }
 }
@@ -1608,7 +1617,7 @@ input[type=datetime-local], input[type=number] { border: 1px solid var(--line); 
   .board-page:not(:has(.layout-canvas-wrap)) .bh-actions .pending-chip { order: 2; }
   .board-page:not(:has(.layout-canvas-wrap)) .bh-search.open { margin: 4px 6px 4px 0; flex-basis: calc(100% - 6px); }
   .board-page:not(:has(.layout-canvas-wrap)) .bh-text { position: relative; margin: 12px 16px 0; }
-  .board-page:not(:has(.layout-canvas-wrap)) .bh-text:has(.bh-icon:not(:empty)) { padding-left: 45px; }
+  .board-page:not(:has(.layout-canvas-wrap)) .bh-text:has(.bh-icon:not(:empty)) { padding-left: 42px; }
   .board-page:not(:has(.layout-canvas-wrap)) .bh-icon {
     position: absolute; left: 0; top: 5px; width: 36px; text-align: center; font-size: 27px; line-height: 34px;
   }
@@ -1623,7 +1632,7 @@ input[type=datetime-local], input[type=number] { border: 1px solid var(--line); 
   .layout-columns > *, .layout-rows .column-body .post { scroll-snap-align: start; }
   .layout-rows .column-body { scroll-padding-inline: 3px; scroll-snap-type: x proximity; }
   .column-head { min-height: 38px; }
-  .layout-columns .column-head { font-size: 17px; letter-spacing: -.015em; padding-left: 12px; }
+  .layout-columns .column-head { font-size: 18px; letter-spacing: -.015em; padding-left: 11px; }
   .layout-columns .column-head::before {
     inset: 0; background: #00000040; border-radius: 6px;
     clip-path: polygon(0 0,calc(100% - 7px) 0,100% 100%,0 100%);
@@ -1631,7 +1640,7 @@ input[type=datetime-local], input[type=number] { border: 1px solid var(--line); 
   .layout-columns .column-head::after { display: none; }
   .layout-columns .column-head .ch-count { opacity: 0; }
   .column-head .icon-btn { width: 36px; height: 38px; }
-  .column-add { height: 33px; }
+  .column-add { height: 30px; }
   .layout-columns .post { overflow: clip; border-radius: 9px; }
   .layout-columns .post-title { margin: 4px 0; letter-spacing: -.015em; }
   .layout-columns .post-meta .icon-btn { margin-block: -5px -2px; }
@@ -1659,11 +1668,45 @@ input[type=datetime-local], input[type=number] { border: 1px solid var(--line); 
 }
 @media (max-width: 600px) {
   :root { --card-w: 80vw; }
-  .board-page:not([data-card-size=wide]) :is(.layout-columns,.layout-rows) { --card-w: clamp(216px,66vw,304px); }
+  .board-page:not([data-card-size=wide]) :is(.layout-columns,.layout-rows) { --card-w: clamp(210px,65.2vw,304px); }
   .layout-wall { column-width: auto; column-count: 1; }
   .layout-canvas .post { width: min(260px,78vw); }
   .timeline-item { width: 78vw; }
   .layout-table { font-size: 15px; }
+}
+/* 게시 버튼이 카드 메뉴를 가리지 않도록, 휴대폰의 글 목록은 도구 줄 위에서만 스크롤해요. */
+@media screen and (max-width: 760px), screen and (pointer: coarse) and (max-width: 1024px) {
+  .board-page:not(:has(.layout-canvas-wrap)) {
+    --dock-bottom: max(8px,env(safe-area-inset-bottom));
+    --dock-left: max(12px,env(safe-area-inset-left));
+    --dock-right: max(12px,env(safe-area-inset-right));
+    --dock-height: calc(54px + var(--dock-bottom));
+    height: 100dvh; padding-bottom: var(--dock-height);
+  }
+  .board-page:not(:has(.layout-canvas-wrap)):has(.bh-search.open) { padding-bottom: calc(var(--dock-height) + 50px); }
+  .board-page:not(:has(.layout-canvas-wrap)) .board-scroll {
+    display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto;
+  }
+  .board-page:not(:has(.layout-canvas-wrap)) .board-body { padding-bottom: 14px; }
+  .board-page:not(:has(.layout-canvas-wrap)) .bh-actions :is([data-act=search],[data-act=board-menu],.user-chip) {
+    position: fixed; z-index: 30; bottom: var(--dock-bottom); width: 46px; height: 46px;
+  }
+  .board-page:not(.dark):not(:has(.layout-canvas-wrap)) .bh-actions :is([data-act=search],[data-act=board-menu]) {
+    color: var(--ink);
+  }
+  .board-page.dark:not(:has(.layout-canvas-wrap)) .bh-actions :is([data-act=search],[data-act=board-menu]) {
+    background: #12101ba6; border-radius: 50%;
+  }
+  .board-page:not(:has(.layout-canvas-wrap)) .bh-actions [data-act=search] { left: var(--dock-left); }
+  .board-page:not(:has(.layout-canvas-wrap)) .bh-actions [data-act=board-menu] { left: calc(var(--dock-left) + 50px); }
+  .board-page:not(:has(.layout-canvas-wrap)) .bh-actions .user-chip { left: calc(var(--dock-left) + 100px); }
+  .board-page:not(:has(.layout-canvas-wrap)) .bh-actions .bh-search.open {
+    position: fixed; z-index: 30; bottom: var(--dock-height); margin: 0; left: var(--dock-left); right: var(--dock-right);
+  }
+  .board-page:not(:has(.layout-canvas-wrap)) .bh-search input[type=search] { height: 42px; }
+  .board-page:not(:has(.layout-canvas-wrap)) + .fab {
+    height: 46px; bottom: max(8px,env(safe-area-inset-bottom)); right: max(12px,env(safe-area-inset-right));
+  }
 }
 @media (min-width: 1800px) {
   :root { --card-w: 306px; }

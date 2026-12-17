@@ -100,7 +100,8 @@ function supabaseApi(url, anonKey) {
         }
       },
       async signOut() {
-        await client.auth.signOut();
+        const { error } = await client.auth.signOut({ scope: 'local' });
+        if (error) throw new Error('로그아웃에 실패했어요. 연결을 확인하고 다시 시도하세요.');
         sessionStorage.removeItem('cb-gtoken');
       },
       // 구글 드라이브 보관용: 드라이브 권한까지 받은 구글 접근 열쇠(1시간쯤 유효)
@@ -148,6 +149,7 @@ function supabaseApi(url, anonKey) {
       rpc('add_comment', { p_post_id: postId, p_token: token, p_name: name, p_body: body }),
     deleteComment: (id, token, adminKey) =>
       rpc('delete_comment', { p_id: id, p_token: token, p_admin_key: adminKey || null }),
+    isGoogleOwner: () => rpc('is_google_owner', {}),
     teacherBoards: (key) => rpc('teacher_boards', { p_teacher_key: key }),
 
     async uploadImage(boardId, blob, ext, type) {
