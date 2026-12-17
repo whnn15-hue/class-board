@@ -13,7 +13,6 @@
 }
 .modal:has(.st-group, .share-actions, #ar-down) .modal-head h3 { font-size: 17px; }
 .st-group .sw-text, .st-group .field small, .archive-info { word-break: keep-all; overflow-wrap: anywhere; }
-.st-group .sw-text span, .st-group .field small { font-weight: 400; font-size: 12px; line-height: 16px; }
 .st-group h4, .modal:has(.share-actions) .field > .label { font-size: 12px; line-height: 16px; }
 .st-group .field:has(#st-icon) { min-height: 42px; padding-block: 7px; }
 .st-group .field:has(#st-icon) label { flex: 1; cursor: text; }

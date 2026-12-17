@@ -44,15 +44,15 @@
   .composer:has(#cp-wide:checked) #cp-body { min-height: clamp(130px,35dvh,380px); }
   .composer:has(#cp-fold:checked) :is(.modal-body,.cp-schedule,label:has(#cp-wide)) { display: none; }
   .composer:has(#cp-fold:checked) :is(.modal-head,.modal-foot) { padding-bottom: 10px; }
-  .composer #cp-title { padding-inline: 7px; letter-spacing: .025em; }
+  .composer #cp-title { padding-inline: 7px; }
   .composer #cp-name { background: transparent; }
   .composer #cp-name:hover { background: var(--surface); }
-  .composer #cp-body { padding: 6px 7px; letter-spacing: .015em; }
+  .composer #cp-body { padding: 6px 7px; }
   .composer .cp-quick { grid-template-columns: repeat(5,minmax(0,1fr)) 1.65fr; }
   .composer .cp-quick button { font-size: 10px; line-height: 1.4; }
   .composer .cp-quick .ui-icon { color: #78787d; stroke-width: 1.8; }
   .composer .cp-quick button:hover .ui-icon { color: inherit; }
-  .composer .cp-hint { padding: 3px 7px 5px; letter-spacing: .02em; }
+  .composer .cp-hint { padding: 3px 7px 5px; }
   .composer .cp-options { gap: 8px; padding-top: 4px; margin-bottom: -4px; }
   .composer .cp-options :is(summary,#cp-section) { font-size: 10.5px; }
   .composer .cp-section { flex: 0 1 auto; max-width: 42%; }

@@ -14,9 +14,6 @@
     padding-left: clamp(44px, 13.5vw, 54px);
   }
   .board-page:not(:has(.layout-canvas-wrap)) .bh-icon { top: 6px; font-size: clamp(26px, 7.5vw, 30px); }
-  .board-page:not(:has(.layout-canvas-wrap)) .bh-title {
-    font-size: clamp(21px, 6.15vw, 24px); font-weight: 660; letter-spacing: -.015em;
-  }
   .board-page:has(.layout-columns) .board-body { padding-top: clamp(27px, 8.4vw, 34px); }
   .layout-columns .column, .layout-columns .column-body { gap: clamp(10px, 3.05vw, 12px); }
   .layout-columns .column-head {
@@ -67,9 +64,8 @@
 .layout-map .map-pop > :first-child:not(img), .layout-map .map-pop > img:first-child + * {
   padding-right: 28px;
 }
-.layout-map .map-pop > b { font-size: 15px; }
 .layout-map .map-pop img { order: 1; margin: 6px 0 0; max-height: 28dvh; }
-.layout-map .map-pop .mp-body { margin-block: 3px; line-height: 1.4; }
+.layout-map .map-pop .mp-body { margin-block: 3px; }
 .layout-map .map-pop .btn {
   order: 2; min-height: 36px; margin-top: 6px; background: var(--surface); color: var(--ink);
 }

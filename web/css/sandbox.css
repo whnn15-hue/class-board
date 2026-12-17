@@ -18,8 +18,7 @@
   }
   .board-page:has(.layout-canvas-wrap) .board-head { padding-right:12px; }
   .board-page:has(.layout-canvas-wrap) .bh-actions { gap:6px; }
-  .board-page:has(.layout-canvas-wrap) .bh-actions .icon-btn { height:26px; padding-inline:9px; font-size:12px; }
-  .board-page:has(.layout-canvas-wrap) .bh-title { font-size:clamp(14px,.92vw,19px); font-weight:700; letter-spacing:-.01em; }
+  .board-page:has(.layout-canvas-wrap) .bh-actions .icon-btn { height:26px; padding-inline:9px; }
   .board-page:has(.layout-canvas-wrap) .bh-actions .sb-history .icon-btn:first-child { border-radius:8px 0 0 8px; }
   .board-page:has(.layout-canvas-wrap) .bh-actions .sb-history .icon-btn:last-child { border-radius:0 8px 8px 0; }
   .board-page:has(.layout-canvas-wrap) .bh-actions .icon-btn[data-act=settings] { margin-right:-6px; border-radius:8px 0 0 8px; }
@@ -139,7 +138,7 @@
   .board-page:has(.layout-canvas-wrap) .bh-actions { gap:2px; }
   .board-page:has(.layout-canvas-wrap) .bh-actions .icon-btn { width:32px; height:34px; }
   .board-page:has(.layout-canvas-wrap) .bh-text { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
-  .board-page:has(.layout-canvas-wrap) .bh-title { font-size:16px; word-break:keep-all; }
+  .board-page:has(.layout-canvas-wrap) .bh-title { word-break:keep-all; }
   .board-page:not(.dark) .canvas-pages .cpg-add,
   .board-page:not(.dark) .cpg-list, .sb-scale { background:#fffdf2cf; }
   .sb-scale { position:relative; width:fit-content; margin:12px 0; bottom:auto; }
@@ -165,7 +164,7 @@
     flex:1; width:auto; margin:0; order:0; flex-wrap:nowrap; overflow:hidden;
   }
   .board-page:has(.layout-canvas-wrap) .bh-title {
-    font-size:15px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
+    overflow:hidden; white-space:nowrap; text-overflow:ellipsis;
   }
   .board-page:has(.layout-canvas-wrap) .bh-desc { flex:1; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
   .board-page:has(.layout-canvas-wrap) .bh-status { flex:none; }

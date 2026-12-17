@@ -1,0 +1,79 @@
+/* 같은 서버에서 가변 글꼴을 불러와 기기별 기본 글꼴 차이를 줄여요. */
+@font-face {
+  font-family: "Inter";
+  src: url("../assets/fonts/InterVariable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-024F, U+1E00-1EFF, U+2000-206F, U+20AC, U+2122, U+2190-21FF, U+2212;
+}
+@font-face {
+  font-family: "Noto Sans KR";
+  src: url("../assets/fonts/NotoSansKR-Variable.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --font-sans: "Inter", "Noto Sans KR", sans-serif;
+  --font-content: "Noto Sans KR", "Inter", sans-serif;
+}
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "calt" 1, "cv08" 1, "ss01" 1;
+  font-optical-sizing: auto;
+}
+button, input, textarea, select {
+  font-feature-settings: inherit;
+  font-optical-sizing: inherit;
+  letter-spacing: inherit;
+}
+
+/* 홈과 메뉴 */
+.home h1 {
+  font-size: 34px; font-weight: 600; letter-spacing: -.714px; line-height: 43px;
+}
+.home-side :is(button, label), .library-menu, .menu > button {
+  font-size: 17px; font-weight: 400; letter-spacing: -.221px; line-height: 24px;
+}
+.home-side [aria-current=true], .home-side label:has(:checked),
+.library-menu [aria-current=true], .menu > button[aria-checked=true] {
+  font-weight: 600;
+}
+.home-top, .bh-actions .icon-btn, .btn, #library-empty button {
+  font-size: 14px; font-weight: 600; letter-spacing: -.084px; line-height: 20px;
+}
+.fab {
+  font-size: 17px; font-weight: 600; letter-spacing: -.221px; line-height: 24px;
+}
+
+/* 보드 제목과 본문은 영문도 한글과 같은 서체를 써요.
+   보드 설정에서 고른 명조·손글씨·고정폭은 카드에 그대로 적용해요. */
+.bh-title, .bh-desc, .font-sans .post, .detail .post, .font-sans .map-pop,
+.font-sans .ms-item, .ss-heading h2, .ss-text, #cp-title, #cp-body {
+  font-family: var(--font-content);
+}
+.bh-title {
+  font-size: 24px; font-weight: 600; letter-spacing: -.612px; line-height: 30px;
+}
+.bh-desc {
+  font-size: 14px; font-weight: 400; letter-spacing: -.084px; line-height: 20px;
+}
+.post-title, .post-table .t-title, .map-pop > b, .ms-item b {
+  font-size: 17px; font-weight: 600; letter-spacing: -.221px; line-height: 24px;
+}
+.post-body, .post-table .t-body, .map-pop .mp-body,
+.muted, .empty-hint p, .warn-box, .sr-note, .composer .cp-hint,
+#library-empty p, #role-help, .switch-row .sw-text span, .panel-block .sw-text span,
+.st-group .field small, .archive-info p {
+  font-size: 14px; font-weight: 400; letter-spacing: -.084px; line-height: 21px;
+}
+
+/* 글쓰기 */
+#cp-title {
+  font-size: 20px; font-weight: 600; letter-spacing: -.01px; line-height: 26px;
+}
+#cp-body {
+  font-size: 17px; font-weight: 400; letter-spacing: -.221px; line-height: 24px;
+}
