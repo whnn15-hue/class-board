@@ -372,7 +372,11 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
     const menu = e.target;
     const r = menu.parentElement.getBoundingClientRect();
     menu.style.left = Math.max(8, Math.min(r.right + 14, innerWidth - 194)) + 'px';
-    menu.style.top = Math.max(8, Math.min(r.top + r.width / 2, innerHeight - menu.children.length * 40 - 22)) + 'px';
+    // 줄바꿈과 글꼴에 따라 달라지는 실제 팝오버 높이로 아래쪽 여백을 확보합니다.
+    requestAnimationFrame(() => {
+      if (!menu.matches(':popover-open')) return;
+      menu.style.top = Math.max(8, Math.min(r.top + r.width / 2, innerHeight - menu.offsetHeight - 14)) + 'px';
+    });
   }, true);
   search.oninput = updateList;
   find('.gallery-side input').oninput = filterTemplates;

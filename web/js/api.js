@@ -82,6 +82,8 @@ function supabaseApi(url, anonKey) {
     auth: {
       available: true,
       async user() {
+        // 이전 버전이 탭에 따로 저장한 드라이브 열쇠는 로그인 상태와 함께 지워지지 않아요.
+        sessionStorage.removeItem('cb-gtoken');
         const { data } = await client.auth.getSession();
         return data.session?.user || null;
       },
@@ -102,24 +104,14 @@ function supabaseApi(url, anonKey) {
       async signOut() {
         const { error } = await client.auth.signOut({ scope: 'local' });
         if (error) throw new Error('로그아웃에 실패했어요. 연결을 확인하고 다시 시도하세요.');
-        sessionStorage.removeItem('cb-gtoken');
       },
-      // 구글 드라이브 보관용: 드라이브 권한까지 받은 구글 접근 열쇠(1시간쯤 유효)
+      // 다른 탭의 로그아웃이나 계정 전환 후에는 이전 계정의 열쇠를 재사용하지 않아요.
       async googleToken() {
-        const { data } = await client.auth.getSession();
-        const t = data.session?.provider_token;
-        if (t) {
-          const saved = JSON.parse(sessionStorage.getItem('cb-gtoken') || 'null');
-          if (!saved || saved.t !== t) sessionStorage.setItem('cb-gtoken', JSON.stringify({ t, at: Date.now() }));
-        }
-        const saved = JSON.parse(sessionStorage.getItem('cb-gtoken') || 'null');
-        return saved && Date.now() - saved.at < 50 * 60 * 1000 ? saved.t : null;
-      },
-      forgetGoogleToken() {
-        sessionStorage.removeItem('cb-gtoken');
+        const { data, error } = await client.auth.getSession();
+        if (error || !data.session?.user?.id) return null;
+        return data.session.provider_token || null;
       },
       async signInDrive() {
-        sessionStorage.removeItem('cb-gtoken');
         const back = location.origin + location.pathname;
         const { error } = await client.auth.signInWithOAuth({
           provider: 'google',
@@ -693,7 +685,7 @@ function demoApi() {
     },
 
     auth: { available: false, user: async () => null, onChange() {}, async signIn() { fail('체험 모드에서는 로그인할 수 없어요.'); }, async signOut() {},
-      async googleToken() { return null; }, forgetGoogleToken() {}, async signInDrive() { fail('체험 모드에서는 구글 드라이브를 쓸 수 없어요.'); } },
+      async googleToken() { return null; }, async signInDrive() { fail('체험 모드에서는 구글 드라이브를 쓸 수 없어요.'); } },
 
     async youtubeSearch() {
       throw Object.assign(new Error('체험 모드에서는 유튜브 검색을 할 수 없어요.'), { noKey: true });

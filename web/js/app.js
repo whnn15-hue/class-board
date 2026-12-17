@@ -3847,7 +3847,7 @@ async function goDrive(pending, fresh) {
     throw new Error('구글 드라이브에 연결하지 못했어요. 연결 화면에서 드라이브 항목에 체크했는지 확인하고 다시 해 주세요.');
   }
   sessionStorage.setItem('cb-drive-tries', String(tries + 1));
-  sessionStorage.setItem('cb-drive-pending', JSON.stringify(pending));
+  sessionStorage.setItem('cb-drive-pending', JSON.stringify({ ...pending, userId: S.user?.id || null }));
   sessionStorage.setItem('cb-return', location.hash || '#/');
   await api.auth.signInDrive();
 }
@@ -3900,7 +3900,6 @@ function archiveModal({ auto = null, del = false } = {}) {
           info = await drive.upload(token, file, { boardTitle: S.board.title, onProgress: msg });
         } catch (err) {
           if (!err.reauth) throw err;
-          api.auth.forgetGoogleToken();
           msg(err.message);
           return await goDrive(pending, false);
         }
@@ -3980,7 +3979,6 @@ async function driveListModal(isAuto) {
       files = await drive.list(token);
     } catch (err) {
       if (!err.reauth) throw Object.assign(err, { m });
-      api.auth.forgetGoogleToken();
       m._close();
       return await goDrive({ act: 'list' }, false);
     }
@@ -4269,6 +4267,8 @@ setInterval(() => S.slug && !document.querySelector('.modal-back') && scheduleRe
       teacherVisits.clear();
       sessionBoardKeys.clear();
       if (S.googleOwner) ls.del(teacherKey);
+      sessionStorage.removeItem('cb-drive-pending');
+      sessionStorage.removeItem('cb-drive-tries');
       document.body.replaceChildren();
       location.reload();
     });
@@ -4292,6 +4292,12 @@ setInterval(() => S.slug && !document.querySelector('.modal-back') && scheduleRe
   const pend = JSON.parse(sessionStorage.getItem('cb-drive-pending') || 'null');
   sessionStorage.removeItem('cb-drive-pending');
   if (pend && api.auth.available) {
+    // 로그인 없이 시작한 첫 연결은 허용하되 다른 계정의 보관·삭제 요청은 이어받지 않아요.
+    if (!S.user || (pend.userId !== null && pend.userId !== S.user.id)) {
+      sessionStorage.removeItem('cb-drive-tries');
+      toast('구글 계정을 확인하고 드라이브 작업을 다시 시작해 주세요.', true);
+      return;
+    }
     if (!(await api.auth.googleToken())) toast('구글 드라이브에 연결하지 못했어요. 다시 해 주세요.', true);
     else if (pend.act === 'archive' && S.slug === pend.slug && isAdmin()) archiveModal({ auto: 'drive', del: !!pend.del });
     else if (pend.act === 'list' && !S.slug) driveListModal(true);
