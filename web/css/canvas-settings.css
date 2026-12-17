@@ -2,6 +2,9 @@
 .canvas-config #st-bg [data-bg=sky] {
   background: #d1b28c url(../assets/wood.svg) center/cover !important;
 }
+@media (max-width:760px) {
+  .canvas-config #st-bg [data-bg=sky] { background: var(--sb-sunset) !important; }
+}
 .canvas-config .switch-row select {
   font-size: 12px; width: auto; border: 0; padding: 3px 9px; border-radius: 10px; background: #e9eaee;
 }

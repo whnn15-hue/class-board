@@ -280,6 +280,7 @@ const S = {
   fresh: new Set(),
   openPostId: null,
   user: null,
+  googleOwner: false,
   myVotes: {},
   viewers: 0,
   query: '',
@@ -308,12 +309,21 @@ const commentsOf = (postId) =>
 
 // 선생님으로 방문한 보드의 표지와 열람 시간은 현재 탭에서만 기억해요.
 const teacherVisits = new Map();
+let firstOwnerVisit = true;
+// 구글 관리자로 만든 보드의 공유용 열쇠는 기기에 남기지 않아요.
+const sessionBoardKeys = new Map();
+const teacherAccess = () => S.googleOwner || !!ls.get(teacherKey);
+const teacherCredential = () => S.googleOwner ? null : ls.get(teacherKey);
+function saveBoardKey(slug, key) {
+  if (S.googleOwner) sessionBoardKeys.set(slug, key);
+  else ls.set('cb-admin-' + slug, key);
+}
 
 function rememberBoard(board, admin) {
   const at = Date.now();
   const coverImage = dashboardCover(board.settings?.coverImage || board.settings?.backgroundImage);
-  if (admin && ls.get(teacherKey) && !ls.get('cb-admin-' + board.slug)) {
-    teacherVisits.set(board.slug, { at, coverImage });
+  if (admin && (S.googleOwner || ((S.user || ls.get(teacherKey)) && !ls.get('cb-admin-' + board.slug)))) {
+    teacherVisits.set(board.slug, coverImage ? { at, coverImage } : { at });
     return;
   }
   const recent = ls.get(recentKey, []);
@@ -326,6 +336,8 @@ function rememberBoard(board, admin) {
     layout: board.layout,
     background: board.settings?.background || 'sky',
     coverImage,
+    updated_at: board.updated_at,
+    author: board.author,
     admin: admin || prev?.admin || false,
     at,
   });
@@ -367,7 +379,7 @@ async function route() {
   if (r.name === 'board') {
     const k = r.params.get('k');
     if (k) {
-      ls.set('cb-admin-' + r.slug, k);
+      saveBoardKey(r.slug, k);
       history.replaceState(null, '', '#/b/' + r.slug);
     }
     await openBoard(r.slug);
@@ -400,7 +412,12 @@ async function route() {
 
 function dashboardCover(url) {
   if (typeof url !== 'string') return;
-  if (/^https:\/\//i.test(url)) return url;
+  if (/^https:\/\//i.test(url)) {
+    try {
+      const image = new URL(url);
+      if (!image.username && !image.password) return image.href;
+    } catch { return; }
+  }
   if (api.mode === 'demo' && url.length <= 102400 && /^data:image\/(png|jpeg|webp|gif);base64,/i.test(url)) return url;
 }
 
@@ -409,12 +426,16 @@ function layoutThumb(key) {
 }
 
 function recentBoardHtml(b) {
+  const cover = typeof b.thumbnail === 'string' && b.thumbnail.length <= 65536 && /^UklGR[A-Za-z0-9+/]+=*$/.test(b.thumbnail)
+    ? 'data:image/webp;base64,' + b.thumbnail
+    : dashboardCover(b.coverImage) || dashboardCover(b.backgroundImage);
+  const author = typeof b.author === 'string' ? b.author.trim() : '';
   return `<div class="recent-board" data-slug="${esc(b.slug)}">
     <a class="board-item" href="#/b/${esc(b.slug)}">
-      <span class="bi-icon" data-wallpaper="${esc(b.background)}" style="background:${esc((BACKGROUNDS[b.background] || BACKGROUNDS.sky).css)}">${dashboardCover(b.coverImage) ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(b.coverImage)}">` : ''}</span>
+      <span class="bi-icon" data-wallpaper="${esc(b.background)}" style="background:${esc((BACKGROUNDS[b.background] || BACKGROUNDS.sky).css)}">${cover ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(cover)}">` : ''}</span>
       <span class="bi-text">
         <span class="bi-title">${esc(b.title)}</span>
-        <span class="bi-sub">${timeAgo(new Date(b.at).toISOString())}</span>
+        <span class="bi-sub">${author ? `<span class="bi-author">${esc(author)}</span>` : ''}<time></time></span>
       </span>
     </a>
     <button class="icon-btn" title="더 보기" aria-label="${esc(b.title)} 더 보기" popovertarget="item-${esc(b.slug)}"><svg class="ui-icon" aria-hidden="true"><use href="#i-dots"/></svg></button>
@@ -427,8 +448,9 @@ function renderHome(verifiedBoards) {
   document.body.style.background = '';
   const app = $('#app');
   const mine = ls.get(recentKey, []);
-  const showLibrary = mine.length || ls.get(teacherKey);
-  if (!ls.get(teacherKey)) teacherVisits.clear();
+  const showLibrary = mine.length || teacherAccess();
+  const manageLabel = S.googleOwner ? '보드 관리' : '선생님 코드';
+  if (!teacherAccess()) teacherVisits.clear();
   app.innerHTML = `
     <div class="home">
       <nav class="home-top" aria-label="화면 선택">
@@ -446,11 +468,11 @@ function renderHome(verifiedBoards) {
           <summary>체험 모드</summary>
           <div>글은 이 브라우저에만 저장되고, 같은 컴퓨터의 다른 탭끼리만 실시간으로 보여요. 서버를 연결하면 모두 함께 쓸 수 있어요.</div>
         </details>` : ''}
-        <label class="home-gear" for="home-teacher" title="선생님 코드"><svg class="ui-icon" aria-hidden="true"><use href="#i-settings"/></svg><span class="sr">선생님 코드</span></label>
+        <label class="home-gear" for="home-teacher" title="${manageLabel}"><svg class="ui-icon" aria-hidden="true"><use href="#i-settings"/></svg><span class="sr">${manageLabel}</span></label>
         ${S.user ? '' : loginHtml()}
         <button class="dashboard-profile" popovertarget="profile-menu" aria-label="내 메뉴">${avatarHtml(userName() || '나', userAvatar(), 'ava sm')}</button>
       </nav>
-      ${dashboardPanels({ name: esc(userName()), email: esc(S.user?.email), signedIn: !!S.user, drive: api.auth.available, layouts: LAYOUTS, esc })}
+      ${dashboardPanels({ owner: S.googleOwner, name: esc(userName()), avatar: avatarHtml(userName() || '나', userAvatar()), email: esc(S.user?.email), signedIn: !!S.user, drive: api.auth.available, layouts: LAYOUTS, esc })}
       <aside class="home-side">
         <p><b>안녕하세요${userName() ? ' ' + esc(userName()) + ' 님' : ''}</b><br>즐거운 ${new Date().toLocaleDateString('ko-KR', { weekday: 'long' })}입니다!</p>
         <div class="library-side">
@@ -467,7 +489,7 @@ function renderHome(verifiedBoards) {
           ${Object.entries(LAYOUTS).map(([k,v])=>`<label><input type="checkbox" value="${k}"> ${v.name}</label>`).join('')}
         </div>
         <div class="manage-side">
-        <label><input type="radio" class="sr" name="view" id="home-teacher"><svg class="ui-icon" aria-hidden="true"><use href="#i-settings"/></svg> 선생님 코드</label>
+        <label><input type="radio" class="sr" name="view" id="home-teacher"><svg class="ui-icon" aria-hidden="true"><use href="#i-settings"/></svg> ${manageLabel}</label>
         <label><input type="radio" class="sr" name="view" id="home-import"><svg class="ui-icon" aria-hidden="true"><use href="#i-folder"/></svg> 가져오기</label>
         </div>
       </aside>
@@ -514,7 +536,7 @@ function renderHome(verifiedBoards) {
         </section>
 
         <section class="teacher-view">
-          <h1>선생님 코드</h1>
+          <h1>${manageLabel}</h1>
           <div id="teacher-box">${teacherBoxHtml()}</div>
         </section>
         <section class="import-view">
@@ -543,15 +565,17 @@ function renderHome(verifiedBoards) {
 }
 
 function teacherBoxHtml() {
-  if (!ls.get(teacherKey)) {
+  if (!teacherAccess()) {
     return `<p class="muted" style="margin-top:-4px">선생님 코드를 넣으면 이 기기에서 전체 보드를 볼 수 있어요. 다른 기기에서도 같은 코드를 입력하세요.</p>
       <form class="join-row" data-form="teacher">
         <input type="password" aria-label="선생님 코드" name="code" placeholder="선생님 코드" autocomplete="current-password" />
         <button class="btn primary">확인</button>
       </form>`;
   }
-  return `<div class="muted" style="margin:-4px 0 10px">✅ 선생님 코드로 들어와 있어요. 모든 보드의 관리자예요.
-      <button class="btn small" data-act="teacher-logout">이 기기에서 나가기</button></div>
+  const status = S.googleOwner
+    ? '구글 관리자 계정으로 로그인했어요.'
+    : '✅ 선생님 코드로 들어와 있어요. 모든 보드의 관리자예요. <button class="btn small" data-act="teacher-logout">이 기기에서 나가기</button>';
+  return `<div class="muted" style="margin:-4px 0 10px">${status}</div>
     ${api.mode === 'supabase' ? '<div class="storage-use" id="storage-use"></div>' : ''}
     <div class="board-list" id="teacher-boards"><p class="muted">불러오는 중…</p></div>`;
 }
@@ -570,14 +594,17 @@ async function showStorageUse() {
 }
 
 async function loadTeacherBoards(showTeacherBoards, verifiedBoards) {
-  const key = ls.get(teacherKey);
+  const key = teacherCredential();
   const box = $('#teacher-boards');
-  if (!key || !box) return;
+  if (!teacherAccess() || !box) return;
+  const current = () => box.isConnected && teacherAccess() && teacherCredential() === key;
   try {
     const list = verifiedBoards ?? await api.teacherBoards(key);
-    if (!box.isConnected || ls.get(teacherKey) !== key) return;
+    if (!current()) return;
     showStorageUse();
-    showTeacherBoards(list.map(b => ({ ...b, ...teacherVisits.get(b.slug) })), !!verifiedBoards);
+    showTeacherBoards(list.map(b => ({ ...b, ...teacherVisits.get(b.slug) })),
+      !!verifiedBoards || (S.googleOwner && firstOwnerVisit), S.googleOwner);
+    if (S.googleOwner) firstOwnerVisit = false;
     box.innerHTML = list.length
       ? list
           .map(
@@ -589,9 +616,10 @@ async function loadTeacherBoards(showTeacherBoards, verifiedBoards) {
           .join('')
       : '<p class="muted">아직 보드가 없어요.</p>';
   } catch (e) {
-    if (!box.isConnected || ls.get(teacherKey) !== key) return;
+    if (!current()) return;
     toast(errMsg(e), true);
     if (e.message?.includes('선생님 코드가 맞지')) {
+      S.googleOwner = false;
       ls.del(teacherKey);
       renderHome();
     } else {
@@ -673,7 +701,7 @@ function newBoardModal(layout, tplIndex, starterId) {
       const res = starter
         ? await createCanvasStarter(api, boardInput, starter.id)
         : await api.createBoard(boardInput);
-      ls.set('cb-admin-' + res.slug, res.admin_key);
+      saveBoardKey(res.slug, res.admin_key);
       if (tpl?.sections) {
         // 템플릿 섹션으로 바꿔요: 기본 섹션 이름을 바꾸고 모자라면 더하고 남으면 지워요.
         const data = await api.getBoard(res.slug, S.token, res.admin_key);
@@ -699,7 +727,7 @@ function newBoardModal(layout, tplIndex, starterId) {
 
 async function openBoard(slug) {
   S.slug = slug;
-  S.adminKey = ls.get('cb-admin-' + slug) || ls.get(teacherKey);
+  S.adminKey = S.googleOwner ? null : ls.get('cb-admin-' + slug) || teacherCredential();
   $('#app').innerHTML = `<div class="empty-hint" style="margin-top:20vh"><div class="big">⏳</div>보드를 불러오는 중…</div>`;
   const ok = await loadBoard();
   if (!ok) return;
@@ -845,7 +873,7 @@ function render() {
 
   let page = $('.board-page');
   if (!page) {
-    $('#app').innerHTML = `<div class="board-page"><header class="board-head"></header><main class="board-body"></main></div>
+    $('#app').innerHTML = `<div class="board-page"><div class="board-scroll"><header class="board-head"></header><main class="board-body"></main></div></div>
       <button class="fab" data-act="compose" title="글쓰기" aria-label="글쓰기"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg> 게시</button>`;
     page = $('.board-page');
   }
@@ -1740,8 +1768,8 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
           <div class="cp-tool-head">
             <button type="button" class="icon-btn" popovertarget="cp-all-tools" popovertargetaction="hide" aria-label="모든 도구 닫기"><svg class="ui-icon" aria-hidden="true"><use href="#i-close"/></svg></button>
             <div id="cp-link-row" class="copy-row hidden">
-              <input type="url" id="cp-link" aria-label="링크나 유튜브 주소" placeholder="링크나 유튜브 URL 붙여넣기" autofocus />
-              <button type="button" class="icon-btn" id="cp-link-ok" title="링크 넣기" aria-label="링크 넣기" popovertarget="cp-all-tools" popovertargetaction="hide"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+              <input type="url" id="cp-link" aria-label="링크나 유튜브 주소" placeholder="링크 또는 YouTube URL 붙여넣기" autofocus />
+              <button type="button" class="icon-btn" id="cp-link-ok" title="링크 넣기" aria-label="링크 넣기" popovertarget="cp-all-tools" popovertargetaction="hide"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1" fill="white"/><path d="M9 14h6m-3-3v6"/></svg></button>
             </div>
           </div>
           <div class="att-grid">${tools
@@ -1753,7 +1781,7 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
         <input type="file" id="cp-files" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" multiple />
         <input type="file" id="cp-cam" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" capture="environment" />
       </div>
-      <textarea id="cp-body" maxlength="5000" placeholder="환상적인 내용을 적어보세요…" aria-label="내용">${esc(post ? bodyText(post) : '')}</textarea>
+      <textarea id="cp-body" maxlength="5000" placeholder="환상적인 내용을 적어보세요..." aria-label="내용">${esc(post ? bodyText(post) : '')}</textarea>
       <div class="cp-options">
         <details class="cp-palette"><summary>카드 색</summary>
           <div class="color-pick" id="cp-colors">${Object.entries(COLORS)
@@ -1764,19 +1792,29 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
         ${sectioned ? '' : '<option value="">선택 안 함</option>'}
         ${secs.map((s) => `<option value="${s.id}" ${s.id === chosenSection ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}
         </select></div>` : ''}
-        ${isAdmin() ? `<details class="field admin-opts" ${post?.pinned || post?.publish_at ? 'open' : ''}><summary aria-label="선생님 맞춤 설정">맞춤 설정</summary>
-        <label class="switch-row"><span class="sw-text"><b>📌 맨 위에 고정</b><span>이 글을 항상 맨 앞에 보여요</span></span>
+        ${isAdmin() ? `<details class="field admin-opts" ${post?.pinned ? 'open' : ''}><summary aria-label="선생님 맞춤 설정">맞춤 설정</summary>
+        <label class="switch-row"><span class="sw-text"><b>맨 위에 고정</b><span>이 글을 항상 맨 앞에 보여요</span></span>
           <span class="toggle"><input type="checkbox" id="cp-pin" ${post?.pinned ? 'checked' : ''}/><span></span></span></label>
-        <div class="field"><label for="cp-when">🕒 예약 게시 (비우면 바로 공개)</label>
-          <input type="datetime-local" id="cp-when" value="${esc(toLocal(post?.publish_at))}" /></div></details>` : ''}
+        </details>` : ''}
       </div>
       ${st.approval && !isAdmin() && !editing ? `<p class="muted">✋ 이 보드는 선생님이 확인한 뒤에 글이 보여요.</p>` : ''}`,
-    foot: `<div class="fmt-bar" id="cp-fmt">
+    foot: `<div class="cp-window">
+          <label title="글쓰기 창 크게 보기"><input type="checkbox" id="cp-wide" aria-label="글쓰기 창 크게 보기" />
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 18 6 6m0 10V6h10"/></svg></label>
+          <label title="글쓰기 창 접기"><input type="checkbox" id="cp-fold" aria-label="글쓰기 창 접기" />
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18h14"/></svg></label>
+        </div>
+        <div class="fmt-bar" id="cp-fmt">
           <button type="button" data-wrap="**" title="굵게" aria-label="굵게"><b>B</b></button>
           <button type="button" data-wrap="*" title="기울임" aria-label="기울임"><i>I</i></button>
           <button type="button" data-wrap="~~" title="취소선" aria-label="취소선"><s>S</s></button>
           <button type="button" data-list="1" title="목록" aria-label="목록"><svg class="ui-icon" aria-hidden="true"><use href="#cp-list"/></svg></button>
         </div>
+      ${isAdmin() ? `<details class="cp-schedule" ${post?.publish_at ? 'open' : ''}>
+        <summary aria-label="게시 시간 예약" title="게시 시간 예약"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8.5"/><path d="M11 6v5l3 2"/><circle cx="17.5" cy="17.5" r="4.5" fill="white"/><path d="M15.5 17.5h4m-2-2v4"/></svg></summary>
+        <div class="field"><label for="cp-when">예약 게시 (비우면 바로 공개)</label>
+          <input type="datetime-local" id="cp-when" value="${esc(toLocal(post?.publish_at))}" /></div>
+      </details>` : ''}
       <button class="btn" data-close>취소</button>
       <button class="btn primary" id="cp-go">${editing ? '저장' : '게시'}</button>`,
   });
@@ -2350,12 +2388,12 @@ function placePicker(cur, done) {
 // ------------------------------------------------------------------
 
 function searchModal(kind, done) {
-  const titles = { images: '🔍 이미지 검색', gif: '🎞️ GIF 검색', youtube: '▶️ 유튜브 검색' };
+  const titles = { images: '이미지 검색', gif: 'GIF 검색', youtube: '유튜브 검색' };
   const m = modal({
     title: titles[kind],
     wide: true,
-    body: `<div class="seg" id="sr-tabs">${Object.entries(titles).map(([k, t]) => `<button type="button" data-k="${k}" class="${k === kind ? 'on' : ''}">${t}</button>`).join('')}</div>
-      <form class="copy-row" id="sr-form" style="margin-top:10px"><input type="search" id="sr-q" placeholder="찾을 낱말 (예: 고양이, 우주, 가을)" /><button class="btn primary">찾기</button></form>
+    body: `<div class="seg" id="sr-tabs">${Object.entries(titles).map(([k, t]) => `<button type="button" data-k="${k}" class="${k === kind ? 'on' : ''}"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-${k}"/></svg>${t}</button>`).join('')}</div>
+      <form class="copy-row" id="sr-form" style="margin-top:10px"><input type="search" id="sr-q" aria-label="찾을 낱말" placeholder="찾을 낱말 (예: 고양이, 우주, 가을)" /><button class="btn primary">찾기</button></form>
       <div class="sr-note muted" id="sr-note"></div>
       <div class="sr-grid" id="sr-grid"></div>`,
   });
@@ -2566,7 +2604,10 @@ function settingsModal() {
           </div>
         </div>
         <div class="panel-block">
-          <div class="field"><span class="label">글 순서 <small>담벼락, 그리드, 스트림</small></span>${seg('sort', [['new', '새 글 먼저'], ['old', '먼저 쓴 글 먼저'], ['popular', '인기순']])}</div>
+          <div class="field st-picker">
+            <label><input type="checkbox" class="sr" />정렬 기준<span class="sr"> 선택지 펼치기</span><small>담벼락, 그리드, 스트림</small></label>
+            ${seg('sort', [['new', '새 글 먼저'], ['old', '먼저 쓴 글 먼저'], ['popular', '인기순']])}
+          </div>
           ${sw('useSections', '섹션으로 묶기', '담벼락, 그리드, 스트림에서도 섹션별로 모아 보여요')}
           ${b.layout !== 'columns' && b.layout !== 'rows' ? `<div class="field"><span class="label">섹션</span><button class="btn small" type="button" id="st-secs">섹션 관리</button></div>` : ''}
         </div>
@@ -2582,8 +2623,10 @@ function settingsModal() {
         <h4>참여도</h4>
         <div class="panel-block">
           ${sw('comments', '댓글', '글마다 댓글을 달 수 있어요')}
-          <div class="field"><span class="label">반응</span>${seg('reactions', [['like', '❤️ 좋아요'], ['vote', '👍 찬반'], ['star', '⭐ 별점'], ['grade', '💯 점수 (선생님만)'], ['none', '없음']])}
-            <span class="muted" style="font-size:12px">반응 종류를 바꾸면 지금까지의 반응은 지워져요.</span></div>
+          <div class="field st-picker">
+            <label><input type="checkbox" class="sr" />반응<span class="sr"> 선택지 펼치기</span><small>종류를 바꾸면 기존 반응이 지워져요.</small></label>
+            ${seg('reactions', [['like', '❤️ 좋아요'], ['vote', '👍 찬반'], ['star', '⭐ 별점'], ['grade', '💯 점수 (선생님만)'], ['none', '없음']])}
+          </div>
         </div>
       </section>
       <section class="st-group" data-label="콘텐츠">
@@ -2596,9 +2639,12 @@ function settingsModal() {
       <section class="st-group" data-label="고급">
         <h4>고급</h4>
         <div class="panel-block">
-          <div class="field"><label for="st-url">URL</label>
-            <div class="copy-row"><input type="text" readonly id="st-url" value="${esc(boardUrl())}"><button class="btn small" type="button" id="st-copy">복사</button></div>
+          <div class="field st-address"><label for="st-url">URL</label>
+            <input type="text" readonly id="st-url" value="${esc(boardUrl())}">
+            <div class="copy-row"><span>링크를 아는 사람이 보드를 볼 수 있어요.</span><button class="btn small" type="button" id="st-copy">복사</button></div>
           </div>
+        </div>
+        <div class="panel-block">
           <div class="field"><span class="label">배경 사진</span>
             <div class="bg-photo">${st.backgroundImage ? `<img src="${esc(safeUrl(st.backgroundImage))}" alt="" id="st-photo-img" />` : '<span class="muted" id="st-photo-img">없음</span>'}
               <label class="btn small">사진 올리기<input type="file" accept="image/*" id="st-photo" class="sr" /></label>
@@ -2889,7 +2935,7 @@ async function moveSection(id, dir) {
 
 // 관리자 링크에는 이 보드 전용 열쇠만 넣어요. 선생님 코드는 절대 링크에 넣지 않아요.
 function boardKey() {
-  return ls.get('cb-admin-' + S.slug);
+  return sessionBoardKeys.get(S.slug) || ls.get('cb-admin-' + S.slug);
 }
 function boardUrl(withKey = false) {
   const base = location.origin + location.pathname + (api.mode === 'demo' ? '?demo' : '');
@@ -2959,9 +3005,10 @@ function shareModal() {
       <div class="share-actions">
         <button type="button" data-copy="${esc(url)}" autofocus>${panelIcon('link')}링크 복사</button>
         <button type="button" data-act="qr-full" title="QR 코드 크게 띄우기">${panelIcon('qr')}QR 코드</button>
+        ${canvas ? '' : `<button type="button" data-csv>${panelIcon('download')}CSV로 내보내기</button>`}
         <button type="button" data-copy="${esc(embedCode())}">${panelIcon('code')}삽입<span class="sr"> 코드 복사</span></button>
         ${canvas ? `<button type="button" data-png title="이 카드의 공개된 개체를 이미지로 저장">${panelIcon('photo')}이미지로 내보내기</button>` : ''}
-        <button type="button" data-print>${panelIcon('print')}${canvas ? 'PDF로 내보내기' : '인쇄 · PDF'}</button>
+        <button type="button" data-print>${panelIcon('print')}PDF로 내보내기</button>
       </div>
       <div class="field">
         <span class="label">권한</span>
@@ -2996,7 +3043,7 @@ function shareModal() {
           ${canvas ? '' : `<button type="button" data-csv>${panelIcon('download')}CSV로 내보내기</button>`}
         </div>
       </div>
-      ${admin && !boardKey() ? '<p class="muted">선생님 코드로 관리하고 있어요. 다른 컴퓨터에서도 홈 화면에서 선생님 코드를 넣으면 돼요.</p>' : ''}
+      ${admin && !S.googleOwner && !boardKey() ? '<p class="muted">선생님 코드로 관리하고 있어요. 다른 컴퓨터에서도 홈 화면에서 선생님 코드를 넣으면 돼요.</p>' : ''}
       ${admin && boardKey() ? `<details class="field"><summary>관리자 링크 (다른 컴퓨터나 동료 선생님용)</summary>
         <div class="warn-box">이 링크를 연 사람은 누구나 이 보드를 고치고 지울 수 있어요. 학생에게는 주지 마세요.</div>
         <div class="copy-row"><input id="share-admin" type="text" aria-label="관리자 링크" readonly value="${esc(boardUrl(true))}" />
@@ -3149,8 +3196,8 @@ function sectionMenu(anchor) {
   const items = [quickAction('plus', '게시물 추가', () => composer({ sectionId: id }))];
   if (first) items.push(quickAction('play', '이 섹션부터 슬라이드쇼 시작', () => slideshow(first.id)));
   items.push('-',
-    quickAction('left', `새 섹션을 ${before}에`, () => insert(-1)),
-    quickAction('right', `새 섹션을 ${after}에`, () => insert(1)));
+    quickAction('section-before', `새 섹션을 ${before}에`, () => insert(-1)),
+    quickAction('section-after', `새 섹션을 ${after}에`, () => insert(1)));
   if (sections.length > 1) items.push('-');
   if (i > 0) items.push(quickAction('left', `섹션 ${before}으로 이동`, () => moveSection(id, -1)));
   if (i < sections.length - 1) items.push(quickAction('right', `섹션 ${after}으로 이동`, () => moveSection(id, 1)));
@@ -3196,7 +3243,7 @@ async function saveAttachment(url, name) {
 function postMenu(anchor, p) {
   const url = itemUrl('post', p.id);
   const items = [
-    quickAction('open', '게시물 열기', () => openPost(p.id)),
+    quickAction('expand', '게시물 열기', () => openPost(p.id)),
     quickAction('open', '새 탭에서 게시물 열기', () => window.open(url, '_blank', 'noopener,noreferrer')),
     quickAction('link', '게시물 링크 복사', () => copyText(url)),
     quickAction('play', '이 게시물부터 슬라이드쇼 시작', () => slideshow(p.id)),
@@ -3208,9 +3255,9 @@ function postMenu(anchor, p) {
     if (['image', 'album', 'audio', 'file'].includes(file.type) || isVideoFile(file)) {
       items.push(quickAction('download', file.type === 'album' ? '첫 사진 다운로드' : '첨부파일 다운로드', () => saveAttachment(src, file.name)));
     }
-    if (/^https?:/i.test(src)) items.push(quickAction('link', '첨부파일 링크 복사', () => copyText(src)));
+    if (/^https?:/i.test(src)) items.push(quickAction('paperclip', '첨부파일 링크 복사', () => copyText(src)));
   }
-  const report = quickAction('chat', '신고 내용 복사', () => {
+  const report = quickAction('flag', '신고 내용 복사', () => {
     const reason = prompt('선생님께 보낼 신고 이유를 적어 주세요. 내용과 게시물 링크가 복사돼요. 자동으로 전송되지는 않아요.');
     if (reason?.trim()) copyText(`게시물 확인을 부탁드립니다.\n${reason.trim()}\n${url}`);
   });
@@ -3239,10 +3286,10 @@ function postMenu(anchor, p) {
   const sectioned = S.board.layout === 'columns' || S.board.layout === 'rows';
   if (canWrite() && !p.pinned && (S.board.layout === 'timeline' || (sectioned && p.section_id))) {
     const add = (direction) => composer({ sectionId: p.section_id, neighbor: { id: p.id, direction } });
-    items.push('-', quickAction('plus', '이전에 게시물 추가', () => add(-1)), quickAction('plus', '다음에 게시물 추가', () => add(1)));
+    items.push('-', quickAction('insert-before', '이전에 게시물 추가', () => add(-1)), quickAction('insert-after', '다음에 게시물 추가', () => add(1)));
   }
   if (canWrite() && isPublic(p)) {
-    items.push('-', quickAction('copy', '게시물 복제', () => duplicateCard(p)));
+    items.push('-', quickAction('duplicate', '게시물 복제', () => duplicateCard(p)));
     if (isAdmin()) {
       items.push(quickAction('copy', '다른 보드로 복사', () => copyPostModal(p)),
         quickAction('share', '다른 보드로 링크 전송', () => copyPostModal(p, true)));
@@ -3250,7 +3297,7 @@ function postMenu(anchor, p) {
       if (['image', 'album'].includes(file?.type) && (/^https:\/\//i.test(cover) ||
           (api.mode === 'demo' && /^data:image\//i.test(cover) && cover.length < 100000))) {
         const clear = settings().coverImage === cover;
-        items.push(quickAction('grid', clear ? '보드 표지 해제' : '보드 표지로 설정', async () => {
+        items.push(quickAction('cover', clear ? '보드 표지 해제' : '보드 표지로 설정', async () => {
           try {
             const row = await api.updateBoard(S.slug, S.adminKey, { settings: { coverImage: clear ? '' : cover } });
             localChange({ type: 'board', op: 'UPSERT', row });
@@ -3525,7 +3572,7 @@ function remakeModal() {
     try {
       const original = settings(), sections = sortedSections();
       const res = await api.remakeBoard(S.slug, S.adminKey, $('#rm-title', m).value.trim(), $('#rm-posts', m).checked);
-      ls.set('cb-admin-' + res.slug, res.admin_key);
+      saveBoardKey(res.slug, res.admin_key);
       const ok = await restorePageSettings(res, original, sections, canvas && !$('#rm-wall',m).checked ? { background:'sky', backgroundImage:'' } : {});
       if (canvas && $('#rm-star',m).checked && !isBookmarked(res.slug,api.mode)) toggleBookmark(res.slug,api.mode);
       rememberBoard(res.board, true);
@@ -3543,8 +3590,8 @@ async function copyPostModal(p, linkOnly = false) {
   const postLink = itemUrl('post', p.id);
   const local = ls.get(recentKey, []).filter((b) => b.slug !== S.slug && (ls.get('cb-admin-' + b.slug) || ls.get(teacherKey)));
   let list = local.map((b) => ({ slug: b.slug, title: b.title, icon: b.icon }));
-  const tk = ls.get(teacherKey);
-  if (tk) {
+  const tk = teacherCredential();
+  if (teacherAccess()) {
     try {
       list = (await api.teacherBoards(tk)).filter((b) => b.slug !== S.slug);
     } catch {}
@@ -3662,7 +3709,9 @@ function drawSlide() {
   const playing = $('.ss-video iframe, .slideshow video, .slideshow audio', el);
   const keepMedia = playing && el.dataset.post === p.id;
   el.dataset.post = p.id;
-  const top = `<div class="ss-top"><span class="ss-qr" aria-label="보드 참여 QR 코드">${qrSvg(boardUrl())}</span><span class="ss-board">${esc(S.board.icon)} ${esc(S.board.title)}${sec ? ' · ' + esc(sec) : ''}</span><span class="spacer"></span>
+  const icon = sandbox ? '<img src="assets/board.svg" width="18" height="18" alt="우리 보드">' : esc(S.board.icon);
+  const index = `<span class="ss-index">${slideIdx + 1} / ${list.length}</span>`;
+  const top = `<div class="ss-top"><span class="ss-qr" aria-label="보드 참여 QR 코드">${qrSvg(boardUrl())}</span><span class="ss-board">${icon} ${esc(S.board.title)}${sec ? ' · ' + esc(sec) : ''}</span><span class="spacer"></span>
       <details class="ss-cover">
         <summary><span>표지</span><span><img src="assets/wordmark.svg" width="36" alt="우리 보드"> <span class="sr">표지 닫기</span></span></summary>
         <div class="ss-heading">
@@ -3670,13 +3719,20 @@ function drawSlide() {
           <h2>${esc(S.board.title)}</h2>
         </div>
       </details>
-      <span class="ss-index">${slideIdx + 1} / ${list.length}</span>
-      <button class="icon-btn" data-ss="auto" title="자동 넘기기">${slideTimer ? '⏸' : '⏵'}</button>
+      ${sandbox ? '' : `${index}<button class="icon-btn" data-ss="auto" title="자동 넘기기">${slideTimer ? '⏸' : '⏵'}</button>`}
       <button class="icon-btn" data-ss="close" title="닫기 (Esc)"><svg class="ui-icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>`;
   if (sandbox) {
+    const chevron = '<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 8 8-8 8"/></svg>';
     el.innerHTML = `${top}<div class="ss-stage sb-stage">${sandbox.slide(p.id)}</div>
-      <button class="ss-nav prev" data-ss="prev" aria-label="이전 카드">‹</button>
-      <button class="ss-nav next" data-ss="next" aria-label="다음 카드">›</button>`;
+      <div class="sb-playback" role="group" aria-label="카드 발표">
+        <button data-ss="auto" aria-pressed="${!!slideTimer}" title="자동 넘기기">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">${slideTimer ? '<path d="M8 5v14m8-14v14"/>' : '<use href="#i-play"/>'}</svg>자동
+        </button>
+        <div class="sb-progress" aria-hidden="true" style="--pages:${list.length};--through:${100 * (slideIdx + 1) / list.length}%"></div>
+        <button class="ss-nav prev" data-ss="prev" aria-label="이전 카드" ${slideIdx === 0 ? 'disabled' : ''}>${chevron}</button>
+        ${index}
+        <button class="ss-nav next" data-ss="next" aria-label="다음 카드" ${slideIdx === list.length - 1 ? 'disabled' : ''}>${chevron}</button>
+      </div>`;
     return;
   }
   const att = p.attachment ? `<div class="ss-att ${youtubeId(p.attachment.url || '') ? 'ss-video' : ''}">${attachmentHtml(p.attachment, true, p)}</div>` : '';
@@ -3760,6 +3816,7 @@ async function removeBoardNow() {
   const id = S.board.id;
   const slug = S.slug;
   await api.deleteBoard(slug, S.adminKey);
+  sessionBoardKeys.delete(slug);
   ls.del('cb-admin-' + slug);
   ls.set(recentKey, ls.get(recentKey, []).filter((b) => b.slug !== slug));
   api.cleanup(id); // 이 보드 사진 파일도 저장 공간에서 비워요
@@ -3790,7 +3847,7 @@ async function goDrive(pending, fresh) {
     throw new Error('구글 드라이브에 연결하지 못했어요. 연결 화면에서 드라이브 항목에 체크했는지 확인하고 다시 해 주세요.');
   }
   sessionStorage.setItem('cb-drive-tries', String(tries + 1));
-  sessionStorage.setItem('cb-drive-pending', JSON.stringify(pending));
+  sessionStorage.setItem('cb-drive-pending', JSON.stringify({ ...pending, userId: S.user?.id || null }));
   sessionStorage.setItem('cb-return', location.hash || '#/');
   await api.auth.signInDrive();
 }
@@ -3843,7 +3900,6 @@ function archiveModal({ auto = null, del = false } = {}) {
           info = await drive.upload(token, file, { boardTitle: S.board.title, onProgress: msg });
         } catch (err) {
           if (!err.reauth) throw err;
-          api.auth.forgetGoogleToken();
           msg(err.message);
           return await goDrive(pending, false);
         }
@@ -3897,7 +3953,7 @@ async function restoreFlow(getText) {
       e.target.disabled = true;
       try {
         const res = await restoreArchive({ api, data, onProgress: msg });
-        ls.set('cb-admin-' + res.slug, res.admin_key);
+        saveBoardKey(res.slug, res.admin_key);
         const ok = await restorePageSettings(res, data.board.settings || {}, data.sections || []);
         rememberBoard(res.board, true);
         m._close();
@@ -3923,7 +3979,6 @@ async function driveListModal(isAuto) {
       files = await drive.list(token);
     } catch (err) {
       if (!err.reauth) throw Object.assign(err, { m });
-      api.auth.forgetGoogleToken();
       m._close();
       return await goDrive({ act: 'list' }, false);
     }
@@ -4008,10 +4063,11 @@ document.addEventListener('click', async (e) => {
       return menu(el, [
         { label: `${userName()} (${S.user?.email || ''})` },
         { text: '🚪 로그아웃', run: async () => {
-          await api.auth.signOut();
-          S.user = null;
-          toast('로그아웃했어요.');
-          S.slug ? resync().then(render) : renderHome();
+          try {
+            await api.auth.signOut();
+          } catch (e) {
+            toast(errMsg(e), true);
+          }
         } },
       ]);
     case 'search': {
@@ -4204,12 +4260,25 @@ setInterval(() => S.slug && !document.querySelector('.modal-back') && scheduleRe
       sessionStorage.removeItem('cb-return');
     }
     api.auth.onChange((u) => {
-      const changed = (u?.id || null) !== (S.user?.id || null);
-      S.user = u;
-      if (!changed) return;
-      if (S.slug) resync().then(() => S.board && render());
-      else if (!S.slug && $('.home')) renderHome();
+      if ((u?.id || null) === (S.user?.id || null)) return;
+      // 계정을 바꾸면 이전 보드의 실시간 채널, 대기 글과 작업 중인 요청도 버려요.
+      S.unsub?.();
+      clearInterval(S.resyncTimer);
+      teacherVisits.clear();
+      sessionBoardKeys.clear();
+      if (S.googleOwner) ls.del(teacherKey);
+      sessionStorage.removeItem('cb-drive-pending');
+      sessionStorage.removeItem('cb-drive-tries');
+      document.body.replaceChildren();
+      location.reload();
     });
+    if (S.user) {
+      try {
+        S.googleOwner = (await api.isGoogleOwner()) === true;
+      } catch {
+        toast('계정 권한을 확인하지 못했어요. 새로고침해서 다시 시도해 주세요.', true);
+      }
+    }
   }
   window.addEventListener('hashchange', route);
   window.addEventListener('storage', (event) => {
@@ -4223,6 +4292,12 @@ setInterval(() => S.slug && !document.querySelector('.modal-back') && scheduleRe
   const pend = JSON.parse(sessionStorage.getItem('cb-drive-pending') || 'null');
   sessionStorage.removeItem('cb-drive-pending');
   if (pend && api.auth.available) {
+    // 로그인 없이 시작한 첫 연결은 허용하되 다른 계정의 보관·삭제 요청은 이어받지 않아요.
+    if (!S.user || (pend.userId !== null && pend.userId !== S.user.id)) {
+      sessionStorage.removeItem('cb-drive-tries');
+      toast('구글 계정을 확인하고 드라이브 작업을 다시 시작해 주세요.', true);
+      return;
+    }
     if (!(await api.auth.googleToken())) toast('구글 드라이브에 연결하지 못했어요. 다시 해 주세요.', true);
     else if (pend.act === 'archive' && S.slug === pend.slug && isAdmin()) archiveModal({ auto: 'drive', del: !!pend.del });
     else if (pend.act === 'list' && !S.slug) driveListModal(true);
