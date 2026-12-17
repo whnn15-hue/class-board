@@ -1,0 +1,112 @@
+/* 글쓰기 상단. 편집 도구와 창 크기 단추는 한 자리를 번갈아 쓴다. */
+.modal.composer {
+  position: relative;
+  box-shadow: 0 1px 5px #130e2117, 0 3px 14px #130e210d;
+}
+.composer .modal-foot { gap: 1px; }
+.cp-window { position: absolute; left: 48px; display: flex; align-items: center; gap: 5px; margin: 0 auto 0 4px; }
+.composer .modal-head [data-close], .cp-window label, .cp-schedule summary {
+  position: relative; display: grid; place-items: center;
+  width: 34px; height: 36px; border-radius: 12px;
+  cursor: pointer; color: #626267; background: #fafafa;
+}
+.cp-window input {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer;
+}
+.cp-window .ui-icon { pointer-events: none; }
+.cp-window :checked + .ui-icon { transform: rotate(180deg); }
+.cp-window label:has(:focus-visible) { outline: 2px solid var(--accent); }
+.cp-schedule summary { list-style: none; background: transparent; }
+.cp-schedule:not([open]) .field { display: none; }
+.cp-schedule summary::-webkit-details-marker { display: none; }
+.cp-schedule[open] summary, .cp-window label:hover, .cp-window label:has(:checked) {
+  background: var(--surface); color: var(--accent);
+}
+.composer :is(.modal-head,.cp-window,.cp-schedule,.cp-tool-head) .ui-icon { width: 17px; height: 17px; }
+.cp-schedule .field {
+  position: absolute; top: 51px; right: 13px; z-index: 2;
+  width: min(275px,100% - 26px); margin: 0; padding: 12px;
+  border: 1px solid var(--line); border-radius: 14px; background: white; box-shadow: var(--shadow-lg);
+}
+.cp-schedule #cp-when { width: 100%; }
+.composer .toggle #cp-pin {
+  position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; cursor: pointer;
+}
+.composer #cp-title:focus-visible { box-shadow: inset 0 -1px #767676; }
+.composer:has(#cp-body:focus, .fmt-bar:focus-within, .fmt-bar:active) .cp-window { visibility: hidden; }
+.composer .fmt-bar { gap: 2px; }
+.composer:has(.fmt-bar:active) #cp-fmt { visibility: visible; }
+.composer .fmt-bar button { width: clamp(29px,9.2vw,34px); }
+@media (min-width: 601px) {
+  .composer .modal-head { padding-left: 14px; }
+  .composer .modal-foot { padding-right: 14px; }
+  .modal.composer:has(#cp-wide:checked):not(:has(#cp-fold:checked)) { width: min(620px,100%); }
+  .composer:has(#cp-wide:checked) #cp-body { min-height: clamp(130px,35dvh,380px); }
+  .composer:has(#cp-fold:checked) :is(.modal-body,.cp-schedule,label:has(#cp-wide)) { display: none; }
+  .composer:has(#cp-fold:checked) :is(.modal-head,.modal-foot) { padding-bottom: 10px; }
+  .composer #cp-title { padding-inline: 7px; letter-spacing: .025em; }
+  .composer #cp-name { background: transparent; }
+  .composer #cp-name:hover { background: var(--surface); }
+  .composer #cp-body { padding: 6px 7px; letter-spacing: .015em; }
+  .composer .cp-quick { grid-template-columns: repeat(5,minmax(0,1fr)) 1.65fr; }
+  .composer .cp-quick button { font-size: 10px; line-height: 1.4; }
+  .composer .cp-quick .ui-icon { color: #78787d; stroke-width: 1.8; }
+  .composer .cp-quick button:hover .ui-icon { color: inherit; }
+  .composer .cp-hint { padding: 3px 7px 5px; letter-spacing: .02em; }
+  .composer .cp-options { gap: 8px; padding-top: 4px; margin-bottom: -4px; }
+  .composer .cp-options :is(summary,#cp-section) { font-size: 10.5px; }
+  .composer .cp-section { flex: 0 1 auto; max-width: 42%; }
+  .composer .cp-section::before { content: '§'; font-size: 11px; color: var(--ink-2); }
+  .composer .field.cp-section { flex-direction: row; align-items: center; padding-left: 6px; gap: 0; }
+  .composer #cp-section { field-sizing: content; width: auto; max-width: 100%; }
+}
+@media (max-width: 600px) {
+  .cp-window { display: none; }
+  .composer .modal-head [data-close], .cp-schedule summary { width: 40px; height: 40px; }
+  .cp-schedule .field { top: 56px; }
+  .composer .fmt-bar { gap: 0; margin-left: 0; }
+  .composer .modal-foot .btn { min-width: 54px; padding-inline: 10px; }
+  .composer :is(.modal-head,.cp-schedule,.cp-tool-head) .ui-icon { width: 20px; height: 20px; }
+}
+
+/* 첨부기에서 링크를 입력할 때 바깥쪽 이중 테두리가 생기지 않게 한다. */
+.cp-tool-head #cp-link:focus-visible, #sr-q:focus-visible {
+  outline: 1.5px solid #7653ac; outline-offset: -1.5px; box-shadow: none;
+}
+@media (min-width: 601px) {
+  .cp-tool-head #cp-link { font-size: 12px; }
+  .composer .att-grid button { border-radius: 10px; }
+  .composer .att-grid :is([data-tool=upload],[data-tool=link],[data-tool=poll],[data-tool=album]) {
+    min-height: 32.5px;
+  }
+  .composer .att-grid :is([data-tool=link],[data-tool=album]) { grid-column-start: 1; margin-top: 0; }
+}
+@media (max-width: 600px) {
+  /* 모바일은 투표와 앨범부터 보여 주고 긴 목록의 구분선을 아이콘 옆에 맞춘다. */
+  .composer .att-grid { reading-flow: grid-rows; }
+  .composer .att-grid button { padding-inline: 15px; gap: 15px; }
+  .composer .att-grid :is([data-tool=poll],[data-tool=album]) { order: -2; margin-top: 0; }
+  .composer .att-grid :is([data-tool=camera],[data-tool=video],[data-tool=audio],[data-tool=screen],[data-tool=draw]) { order: -1; }
+  .composer .att-grid :is([data-tool=upload],[data-tool=link]) { order: 1; }
+  .composer .att-grid [data-tool=upload] { margin-top: 20px; }
+  .composer .att-grid button .ui-icon { width: 21px; height: 21px; stroke-width: 2.1; }
+  .composer .att-grid :is([data-tool=poll],[data-tool=album]) .ui-icon { color: #21882a; }
+  .composer .att-grid :is([data-tool=camera],[data-tool=video],[data-tool=audio],[data-tool=screen],[data-tool=draw]) .ui-icon { color: #1c78bc; }
+  .composer .att-grid :is([data-tool=images],[data-tool=gif],[data-tool=youtube],[data-tool=place]) .ui-icon { color: #ca5518; }
+}
+
+/* 이미지·GIF·동영상의 같은 검색창 */
+.modal.wide:has(#sr-tabs) { max-width: 588px; }
+#sr-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+#sr-tabs button {
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  min-height: 36px; border: 0; background: #fdf5f0; border-radius: 10px; padding: 6px;
+}
+#sr-tabs button.on { background: #fbe6d6; color: #813b12; box-shadow: inset 0 0 0 1px #c98051; }
+#sr-tabs .ui-icon { width: 18px; height: 18px; color: #ae591e; }
+#sr-note { margin-top: 10px; line-height: 1.45; }
+#sr-grid > :is(.warn-box,.muted,.btn) { grid-column: 1 / -1; overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  #sr-tabs button { min-height: 48px; flex-direction: column; gap: 3px; font-size: 12px; }
+  #sr-q { font-size: 16px; }
+}

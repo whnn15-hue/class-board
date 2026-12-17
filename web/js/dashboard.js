@@ -17,19 +17,33 @@ export function toggleBookmark(slug, mode) {
   return set.has(slug);
 }
 
-const icon = (name) => `<svg class="ui-icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+// 목록에서 쓰는 폴더는 안쪽의 작은 표식으로 구분해요.
+const folderOutline = '<path d="M2.5 17.5v-12a1 1 0 0 1 1-1H9l2 2h9.5a1 1 0 0 1 1 1v10.8a1.7 1.7 0 0 1-1.7 1.7H4.5a2 2 0 0 1-2-2Z"/>';
+const libraryIcons = {
+  mine: '<path d="m3 7 4-4 14 14-4 4L3 7Zm4 4 2-2m3 7 2-2"/><path fill="var(--tab-bg,white)" d="M3 21l1-5L17 3a1 1 0 0 1 1.5 0L21 5.5a1 1 0 0 1 0 1.5L8 20l-5 1ZM15 5l4 4M4 16l4 4"/>',
+  favorites: folderOutline + '<path fill="currentColor" stroke="none" d="M12 17.8 8.1 14a2.6 2.6 0 0 1 3.9-3.45A2.6 2.6 0 0 1 15.9 14Z"/>',
+  incoming: folderOutline + '<path d="M12 9v7m-3-3 3 3 3-3"/>',
+  newFolder: '<path d="M11 20H4a1.5 1.5 0 0 1-1.5-1.5v-13a1 1 0 0 1 1-1H9l2 2h8.5a1 1 0 0 1 1 1V11M3 9h17"/><circle cx="17.5" cy="17.5" r="5"/><path d="M17.5 15v5M15 17.5h5"/>',
+  newSpace: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8m-4-4v8"/>',
+};
+const icon = (name) => libraryIcons[name]
+  ? `<svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24">${libraryIcons[name]}</svg>`
+  : `<svg class="ui-icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const tab = (id, label, glyph) => `<button type="button" data-home="${id}">${icon(glyph)}${label}</button>`;
 
-export function dashboardPanels({ name, email, signedIn, drive, layouts, esc, owner }) {
+export function dashboardPanels({ name, avatar, email, signedIn, drive, layouts, esc, owner }) {
   return `
     <div popover class="library-menu" id="work-menu"></div>
     <div popover class="library-menu" id="profile-menu">
+      <div class="profile-heading">
+        ${avatar}
+        ${signedIn ? '<button data-act="user-menu">내 프로필 · 로그아웃</button>' : ''}
+      </div>
       <strong>${name || '우리 보드'}</strong>
       <small>${email || '이 브라우저의 개인 공간'}</small>
       <button data-library="space">새 업무공간 만들기</button>
       ${tab('teacher', owner ? '보드 관리' : '설정 · 선생님 코드', 'settings')}
       ${drive ? '<button data-act="drive-list">' + icon('folder') + 'Drive</button>' : ''}
-      ${signedIn ? '<button data-act="user-menu">' + icon('smile') + '내 프로필 · 로그아웃</button>' : ''}
       ${tab('learn', '도움말', 'chat')}
       <a href="privacy.html">${icon('link')}개인정보 처리방침</a>
     </div>
@@ -119,16 +133,16 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
     find('#workspace-name').textContent = spaceName();
     find('#work-menu').innerHTML = [{id:'', name:'개인'}, ...lib.spaces].map(s =>
       `<button data-space="${esc(s.id)}">${icon('smile')}${esc(s.name)}${lib.active === s.id ? icon('check') : ''}</button>`
-    ).join('') + '<button data-library="space">' + icon('plus') + '새 업무공간 만들기</button>';
+    ).join('') + '<button data-library="space">' + icon('newSpace') + '새 업무공간 만들기</button>';
     find('#library-tabs').innerHTML = `
       ${tab('recent', labels.recent, 'clock')}
-      ${tab('mine', labels.mine, 'edit')}
+      ${tab('mine', labels.mine, 'mine')}
       ${tab('trash', labels.trash, 'trash')}
       <div class="side-caption">북마크</div>
-      ${tab('stars', labels.stars, 'heart')}
-      ${tab('import', '가져오기', 'download')}
+      ${tab('stars', labels.stars, 'favorites')}
+      ${tab('import', '가져오기', 'incoming')}
       <div class="library-folders">${folders().map(f => tab(esc(f.id), esc(f.name), 'folder')).join('')}</div>
-      <button class="new-folder" data-library="folder">${icon('folder')}새 폴더</button>`;
+      <button class="new-folder" data-library="folder">${icon('newFolder')}새 폴더</button>`;
   }
 
   function updateActiveTab() {

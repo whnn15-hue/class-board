@@ -1,0 +1,115 @@
+/* 일반 보드의 설정과 공유. 내부 스크롤 영역과 헤더를 분리해 두고
+   화면 확대나 좁은 화면에서는 안내문이 두 줄 이상 이어질 수 있게 합니다. */
+.modal:has(.st-group, .share-actions, #ar-down) {
+  --surface: #f5f6f8;
+  --line: rgb(0 0 0 / 16%);
+  --ink-2: #5f6066;
+  overflow: clip;
+  box-shadow: 3px 3px 0 rgb(0 0 0 / 16%), 0 8px 25px rgb(0 0 0 / 20%);
+}
+.modal:has(.st-group, .share-actions, #ar-down) .modal-head .ui-icon {
+  width: 16px;
+  height: 16px;
+}
+.modal:has(.st-group, .share-actions, #ar-down) .modal-head h3 { font-size: 17px; }
+.st-group .sw-text, .st-group .field small, .archive-info { word-break: keep-all; overflow-wrap: anywhere; }
+.st-group .sw-text span, .st-group .field small { font-weight: 400; font-size: 12px; line-height: 16px; }
+.st-group h4, .modal:has(.share-actions) .field > .label { font-size: 12px; line-height: 16px; }
+.st-group .field:has(#st-icon) { min-height: 42px; padding-block: 7px; }
+.st-group .field:has(#st-icon) label { flex: 1; cursor: text; }
+#st-icon { min-height: 26px; border-radius: 8px; }
+#st-icon:hover { background: #eaecef; }
+.st-group .seg button { font-size: 12px; min-width: 40px; }
+.st-group [data-seg=font] button { padding-inline: 6px; }
+.st-group .seg button.on { background-color: #7948ca; }
+
+/* 9가지 형식, 정렬, 반응을 같은 선택 행으로 보여 줍니다.
+   접지 못하는 브라우저에서는 기본 설정의 버튼 목록이 그대로 보입니다. */
+.st-picker [data-seg=layout] button[data-v=columns]::before,
+.st-picker [data-seg=layout] button[data-v=rows]::before {
+  display: inline-block;
+  content: "";
+  box-sizing: border-box;
+  width: 5px;
+  height: 12px;
+  margin: 0 12px -2px 0;
+  border: 1px solid;
+  border-radius: 1px;
+  box-shadow: 7px 0 0 -1px var(--chip-bg, #e9eaee), 7px 0 currentColor;
+}
+.st-picker [data-seg=layout] button[data-v=rows]::before { transform: translate(3px, -3px) rotate(90deg); }
+.st-picker [data-seg=layout] button.on { --chip-bg: #7948ca; }
+
+@supports (interactivity: inert) {
+  .st-picker:has(.seg .on):not(:has(input:checked)) label {
+    padding-right: 121px;
+  }
+  .st-picker:has([data-seg=reactions] .on):not(:has(input:checked)) label { padding-right: 138px; }
+  .st-picker:has(.seg .on):not(:has(input:checked)) label::after { content: none; }
+  .st-picker:has(.seg .on):not(:has(input:checked)) .seg { right: 0; }
+  .st-group .st-picker:has(.seg .on):not(:has(input:checked)) .seg button.on {
+    --chip-bg: #e9eaee;
+    color: var(--ink);
+    background: var(--chip-bg);
+    padding-inline: 9px;
+    font-weight: 500;
+  }
+  .st-picker:has(.seg .on):not(:has(input:checked)) label:hover + .seg button.on { --chip-bg: #dedee4; }
+  .st-picker:not(:has(input:checked)) .seg button.on::after {
+    content: "";
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin: 0 1px 3px 8px;
+    border: solid #525358;
+    border-width: 0 1px 1px 0;
+    transform: rotate(45deg);
+  }
+  .st-picker:has(input:checked) .seg { gap: 6px; }
+  .st-picker:has(input:checked) :is([data-seg=reactions], [data-seg=sort]) { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .st-picker [data-v=grade] { grid-column: span 2; }
+}
+
+.st-group .st-address { padding-bottom: 2px; gap: 4px; }
+.st-address label { padding-bottom: 3px; }
+.st-address .copy-row { color: var(--ink-2); font-size: 11px; padding-left: 3px; }
+.st-address .copy-row span { word-break: keep-all; }
+#st-copy { margin-left: auto; padding: 0 4px; min-height: 24px; background: none; text-decoration: underline; font-weight: 500; font-size: 11px; }
+#st-copy:hover { color: var(--accent); }
+
+/* 공유할 수 있는 항목만 노출하고 항목별 아이콘 색은 순서와 무관하게 유지합니다. */
+.share-actions :is(button, a) { min-width: 0; word-break: keep-all; }
+.share-actions button[data-print] .ui-icon { color: #1f609f; background: #edf6ff; }
+.modal:has(.share-actions) .share-links .ui-icon { color: var(--ink-2); }
+.modal:has(.share-actions) .panel-block.share-links button { gap: 13px; }
+.modal:has(.share-actions) .panel-block.share-links { padding-block: 3px; }
+#share-role { min-height: 26px; padding-inline: 9px 6px; }
+#role-help { word-break: keep-all; overflow-wrap: anywhere; }
+.modal:has(#ar-down) .switch-row { gap: 16px; padding: 14px 16px; }
+.modal:has(#ar-down) .sw-text { gap: 3px; word-break: keep-all; }
+.modal:has(#ar-down) .modal-foot .btn { min-height: 42px; }
+
+@media (min-width: 761px) and (pointer: fine) {
+  .modal:not(.canvas-config) .st-group:first-child .field:not(:last-child) { gap: 9px; padding-top: 10px; }
+  .modal:not(.canvas-config) .st-group[data-label="디자인"] .seg { min-height: 27px; align-items: center; }
+  .modal:not(.canvas-config) .st-group:has([data-sw=showTime], [data-sw=approval]) .switch-row { min-height: 63px; }
+  .modal:not(.canvas-config) .st-group .field:has([data-seg=sort]) { padding-block: 5px; }
+  .modal:not(.canvas-config) .st-group .switch-row:has([data-sw=useSections]) { padding-block: 5px; }
+  .modal:not(.canvas-config) .st-group .switch-row:has([data-sw=comments]) { min-height: 46px; }
+  .share-actions :is(button, a) { font-size: 9px; }
+  .share-actions { margin-bottom: 17px; }
+  .share-actions + .field { margin-bottom: 18px; }
+  .modal:has(.share-actions) .switch-row:has(+ #role-help) { min-height: 34px; }
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .modal:has(.st-group, .share-actions, #ar-down) .modal-head { min-height: 48px; }
+  .modal:has(.st-group, .share-actions, #ar-down) .modal-head .icon-btn { width: 42px; height: 40px; }
+  .modal:has(.st-group, .share-actions, #ar-down) .modal-head h3 { margin-right: 50px; }
+  #st-save, #st-copy { min-height: 38px; min-width: 44px; }
+  #st-copy { font-size: 13px; }
+  #share-role { min-height: 36px; }
+  .modal:has(.share-actions) .panel-block.share-links button { min-height: 46px; }
+  .st-group .st-picker .seg button { min-height: 36px; }
+  .st-picker [data-seg=sort] button { padding-inline: 4px; }
+  .st-group .st-picker .seg button:not(.on), .st-picker:has(input:checked) .seg button { min-height: 40px; }
+}

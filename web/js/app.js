@@ -472,7 +472,7 @@ function renderHome(verifiedBoards) {
         ${S.user ? '' : loginHtml()}
         <button class="dashboard-profile" popovertarget="profile-menu" aria-label="내 메뉴">${avatarHtml(userName() || '나', userAvatar(), 'ava sm')}</button>
       </nav>
-      ${dashboardPanels({ owner: S.googleOwner, name: esc(userName()), email: esc(S.user?.email), signedIn: !!S.user, drive: api.auth.available, layouts: LAYOUTS, esc })}
+      ${dashboardPanels({ owner: S.googleOwner, name: esc(userName()), avatar: avatarHtml(userName() || '나', userAvatar()), email: esc(S.user?.email), signedIn: !!S.user, drive: api.auth.available, layouts: LAYOUTS, esc })}
       <aside class="home-side">
         <p><b>안녕하세요${userName() ? ' ' + esc(userName()) + ' 님' : ''}</b><br>즐거운 ${new Date().toLocaleDateString('ko-KR', { weekday: 'long' })}입니다!</p>
         <div class="library-side">
@@ -1768,8 +1768,8 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
           <div class="cp-tool-head">
             <button type="button" class="icon-btn" popovertarget="cp-all-tools" popovertargetaction="hide" aria-label="모든 도구 닫기"><svg class="ui-icon" aria-hidden="true"><use href="#i-close"/></svg></button>
             <div id="cp-link-row" class="copy-row hidden">
-              <input type="url" id="cp-link" aria-label="링크나 유튜브 주소" placeholder="링크나 유튜브 URL 붙여넣기" autofocus />
-              <button type="button" class="icon-btn" id="cp-link-ok" title="링크 넣기" aria-label="링크 넣기" popovertarget="cp-all-tools" popovertargetaction="hide"><svg class="ui-icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+              <input type="url" id="cp-link" aria-label="링크나 유튜브 주소" placeholder="링크 또는 YouTube URL 붙여넣기" autofocus />
+              <button type="button" class="icon-btn" id="cp-link-ok" title="링크 넣기" aria-label="링크 넣기" popovertarget="cp-all-tools" popovertargetaction="hide"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="16" rx="2"/><rect x="9" y="3" width="6" height="4" rx="1" fill="white"/><path d="M9 14h6m-3-3v6"/></svg></button>
             </div>
           </div>
           <div class="att-grid">${tools
@@ -1781,7 +1781,7 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
         <input type="file" id="cp-files" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" multiple />
         <input type="file" id="cp-cam" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" capture="environment" />
       </div>
-      <textarea id="cp-body" maxlength="5000" placeholder="환상적인 내용을 적어보세요…" aria-label="내용">${esc(post ? bodyText(post) : '')}</textarea>
+      <textarea id="cp-body" maxlength="5000" placeholder="환상적인 내용을 적어보세요..." aria-label="내용">${esc(post ? bodyText(post) : '')}</textarea>
       <div class="cp-options">
         <details class="cp-palette"><summary>카드 색</summary>
           <div class="color-pick" id="cp-colors">${Object.entries(COLORS)
@@ -1792,19 +1792,29 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
         ${sectioned ? '' : '<option value="">선택 안 함</option>'}
         ${secs.map((s) => `<option value="${s.id}" ${s.id === chosenSection ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}
         </select></div>` : ''}
-        ${isAdmin() ? `<details class="field admin-opts" ${post?.pinned || post?.publish_at ? 'open' : ''}><summary aria-label="선생님 맞춤 설정">맞춤 설정</summary>
-        <label class="switch-row"><span class="sw-text"><b>📌 맨 위에 고정</b><span>이 글을 항상 맨 앞에 보여요</span></span>
+        ${isAdmin() ? `<details class="field admin-opts" ${post?.pinned ? 'open' : ''}><summary aria-label="선생님 맞춤 설정">맞춤 설정</summary>
+        <label class="switch-row"><span class="sw-text"><b>맨 위에 고정</b><span>이 글을 항상 맨 앞에 보여요</span></span>
           <span class="toggle"><input type="checkbox" id="cp-pin" ${post?.pinned ? 'checked' : ''}/><span></span></span></label>
-        <div class="field"><label for="cp-when">🕒 예약 게시 (비우면 바로 공개)</label>
-          <input type="datetime-local" id="cp-when" value="${esc(toLocal(post?.publish_at))}" /></div></details>` : ''}
+        </details>` : ''}
       </div>
       ${st.approval && !isAdmin() && !editing ? `<p class="muted">✋ 이 보드는 선생님이 확인한 뒤에 글이 보여요.</p>` : ''}`,
-    foot: `<div class="fmt-bar" id="cp-fmt">
+    foot: `<div class="cp-window">
+          <label title="글쓰기 창 크게 보기"><input type="checkbox" id="cp-wide" aria-label="글쓰기 창 크게 보기" />
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 18 6 6m0 10V6h10"/></svg></label>
+          <label title="글쓰기 창 접기"><input type="checkbox" id="cp-fold" aria-label="글쓰기 창 접기" />
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18h14"/></svg></label>
+        </div>
+        <div class="fmt-bar" id="cp-fmt">
           <button type="button" data-wrap="**" title="굵게" aria-label="굵게"><b>B</b></button>
           <button type="button" data-wrap="*" title="기울임" aria-label="기울임"><i>I</i></button>
           <button type="button" data-wrap="~~" title="취소선" aria-label="취소선"><s>S</s></button>
           <button type="button" data-list="1" title="목록" aria-label="목록"><svg class="ui-icon" aria-hidden="true"><use href="#cp-list"/></svg></button>
         </div>
+      ${isAdmin() ? `<details class="cp-schedule" ${post?.publish_at ? 'open' : ''}>
+        <summary aria-label="게시 시간 예약" title="게시 시간 예약"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8.5"/><path d="M11 6v5l3 2"/><circle cx="17.5" cy="17.5" r="4.5" fill="white"/><path d="M15.5 17.5h4m-2-2v4"/></svg></summary>
+        <div class="field"><label for="cp-when">예약 게시 (비우면 바로 공개)</label>
+          <input type="datetime-local" id="cp-when" value="${esc(toLocal(post?.publish_at))}" /></div>
+      </details>` : ''}
       <button class="btn" data-close>취소</button>
       <button class="btn primary" id="cp-go">${editing ? '저장' : '게시'}</button>`,
   });
@@ -2378,12 +2388,12 @@ function placePicker(cur, done) {
 // ------------------------------------------------------------------
 
 function searchModal(kind, done) {
-  const titles = { images: '🔍 이미지 검색', gif: '🎞️ GIF 검색', youtube: '▶️ 유튜브 검색' };
+  const titles = { images: '이미지 검색', gif: 'GIF 검색', youtube: '유튜브 검색' };
   const m = modal({
     title: titles[kind],
     wide: true,
-    body: `<div class="seg" id="sr-tabs">${Object.entries(titles).map(([k, t]) => `<button type="button" data-k="${k}" class="${k === kind ? 'on' : ''}">${t}</button>`).join('')}</div>
-      <form class="copy-row" id="sr-form" style="margin-top:10px"><input type="search" id="sr-q" placeholder="찾을 낱말 (예: 고양이, 우주, 가을)" /><button class="btn primary">찾기</button></form>
+    body: `<div class="seg" id="sr-tabs">${Object.entries(titles).map(([k, t]) => `<button type="button" data-k="${k}" class="${k === kind ? 'on' : ''}"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-${k}"/></svg>${t}</button>`).join('')}</div>
+      <form class="copy-row" id="sr-form" style="margin-top:10px"><input type="search" id="sr-q" aria-label="찾을 낱말" placeholder="찾을 낱말 (예: 고양이, 우주, 가을)" /><button class="btn primary">찾기</button></form>
       <div class="sr-note muted" id="sr-note"></div>
       <div class="sr-grid" id="sr-grid"></div>`,
   });
@@ -2594,7 +2604,10 @@ function settingsModal() {
           </div>
         </div>
         <div class="panel-block">
-          <div class="field"><span class="label">글 순서 <small>담벼락, 그리드, 스트림</small></span>${seg('sort', [['new', '새 글 먼저'], ['old', '먼저 쓴 글 먼저'], ['popular', '인기순']])}</div>
+          <div class="field st-picker">
+            <label><input type="checkbox" class="sr" />정렬 기준<span class="sr"> 선택지 펼치기</span><small>담벼락, 그리드, 스트림</small></label>
+            ${seg('sort', [['new', '새 글 먼저'], ['old', '먼저 쓴 글 먼저'], ['popular', '인기순']])}
+          </div>
           ${sw('useSections', '섹션으로 묶기', '담벼락, 그리드, 스트림에서도 섹션별로 모아 보여요')}
           ${b.layout !== 'columns' && b.layout !== 'rows' ? `<div class="field"><span class="label">섹션</span><button class="btn small" type="button" id="st-secs">섹션 관리</button></div>` : ''}
         </div>
@@ -2610,8 +2623,10 @@ function settingsModal() {
         <h4>참여도</h4>
         <div class="panel-block">
           ${sw('comments', '댓글', '글마다 댓글을 달 수 있어요')}
-          <div class="field"><span class="label">반응</span>${seg('reactions', [['like', '❤️ 좋아요'], ['vote', '👍 찬반'], ['star', '⭐ 별점'], ['grade', '💯 점수 (선생님만)'], ['none', '없음']])}
-            <span class="muted" style="font-size:12px">반응 종류를 바꾸면 지금까지의 반응은 지워져요.</span></div>
+          <div class="field st-picker">
+            <label><input type="checkbox" class="sr" />반응<span class="sr"> 선택지 펼치기</span><small>종류를 바꾸면 기존 반응이 지워져요.</small></label>
+            ${seg('reactions', [['like', '❤️ 좋아요'], ['vote', '👍 찬반'], ['star', '⭐ 별점'], ['grade', '💯 점수 (선생님만)'], ['none', '없음']])}
+          </div>
         </div>
       </section>
       <section class="st-group" data-label="콘텐츠">
@@ -2624,9 +2639,12 @@ function settingsModal() {
       <section class="st-group" data-label="고급">
         <h4>고급</h4>
         <div class="panel-block">
-          <div class="field"><label for="st-url">URL</label>
-            <div class="copy-row"><input type="text" readonly id="st-url" value="${esc(boardUrl())}"><button class="btn small" type="button" id="st-copy">복사</button></div>
+          <div class="field st-address"><label for="st-url">URL</label>
+            <input type="text" readonly id="st-url" value="${esc(boardUrl())}">
+            <div class="copy-row"><span>링크를 아는 사람이 보드를 볼 수 있어요.</span><button class="btn small" type="button" id="st-copy">복사</button></div>
           </div>
+        </div>
+        <div class="panel-block">
           <div class="field"><span class="label">배경 사진</span>
             <div class="bg-photo">${st.backgroundImage ? `<img src="${esc(safeUrl(st.backgroundImage))}" alt="" id="st-photo-img" />` : '<span class="muted" id="st-photo-img">없음</span>'}
               <label class="btn small">사진 올리기<input type="file" accept="image/*" id="st-photo" class="sr" /></label>
@@ -2987,9 +3005,10 @@ function shareModal() {
       <div class="share-actions">
         <button type="button" data-copy="${esc(url)}" autofocus>${panelIcon('link')}링크 복사</button>
         <button type="button" data-act="qr-full" title="QR 코드 크게 띄우기">${panelIcon('qr')}QR 코드</button>
+        ${canvas ? '' : `<button type="button" data-csv>${panelIcon('download')}CSV로 내보내기</button>`}
         <button type="button" data-copy="${esc(embedCode())}">${panelIcon('code')}삽입<span class="sr"> 코드 복사</span></button>
         ${canvas ? `<button type="button" data-png title="이 카드의 공개된 개체를 이미지로 저장">${panelIcon('photo')}이미지로 내보내기</button>` : ''}
-        <button type="button" data-print>${panelIcon('print')}${canvas ? 'PDF로 내보내기' : '인쇄 · PDF'}</button>
+        <button type="button" data-print>${panelIcon('print')}PDF로 내보내기</button>
       </div>
       <div class="field">
         <span class="label">권한</span>
@@ -3177,8 +3196,8 @@ function sectionMenu(anchor) {
   const items = [quickAction('plus', '게시물 추가', () => composer({ sectionId: id }))];
   if (first) items.push(quickAction('play', '이 섹션부터 슬라이드쇼 시작', () => slideshow(first.id)));
   items.push('-',
-    quickAction('left', `새 섹션을 ${before}에`, () => insert(-1)),
-    quickAction('right', `새 섹션을 ${after}에`, () => insert(1)));
+    quickAction('section-before', `새 섹션을 ${before}에`, () => insert(-1)),
+    quickAction('section-after', `새 섹션을 ${after}에`, () => insert(1)));
   if (sections.length > 1) items.push('-');
   if (i > 0) items.push(quickAction('left', `섹션 ${before}으로 이동`, () => moveSection(id, -1)));
   if (i < sections.length - 1) items.push(quickAction('right', `섹션 ${after}으로 이동`, () => moveSection(id, 1)));
@@ -3224,7 +3243,7 @@ async function saveAttachment(url, name) {
 function postMenu(anchor, p) {
   const url = itemUrl('post', p.id);
   const items = [
-    quickAction('open', '게시물 열기', () => openPost(p.id)),
+    quickAction('expand', '게시물 열기', () => openPost(p.id)),
     quickAction('open', '새 탭에서 게시물 열기', () => window.open(url, '_blank', 'noopener,noreferrer')),
     quickAction('link', '게시물 링크 복사', () => copyText(url)),
     quickAction('play', '이 게시물부터 슬라이드쇼 시작', () => slideshow(p.id)),
@@ -3236,9 +3255,9 @@ function postMenu(anchor, p) {
     if (['image', 'album', 'audio', 'file'].includes(file.type) || isVideoFile(file)) {
       items.push(quickAction('download', file.type === 'album' ? '첫 사진 다운로드' : '첨부파일 다운로드', () => saveAttachment(src, file.name)));
     }
-    if (/^https?:/i.test(src)) items.push(quickAction('link', '첨부파일 링크 복사', () => copyText(src)));
+    if (/^https?:/i.test(src)) items.push(quickAction('paperclip', '첨부파일 링크 복사', () => copyText(src)));
   }
-  const report = quickAction('chat', '신고 내용 복사', () => {
+  const report = quickAction('flag', '신고 내용 복사', () => {
     const reason = prompt('선생님께 보낼 신고 이유를 적어 주세요. 내용과 게시물 링크가 복사돼요. 자동으로 전송되지는 않아요.');
     if (reason?.trim()) copyText(`게시물 확인을 부탁드립니다.\n${reason.trim()}\n${url}`);
   });
@@ -3267,10 +3286,10 @@ function postMenu(anchor, p) {
   const sectioned = S.board.layout === 'columns' || S.board.layout === 'rows';
   if (canWrite() && !p.pinned && (S.board.layout === 'timeline' || (sectioned && p.section_id))) {
     const add = (direction) => composer({ sectionId: p.section_id, neighbor: { id: p.id, direction } });
-    items.push('-', quickAction('plus', '이전에 게시물 추가', () => add(-1)), quickAction('plus', '다음에 게시물 추가', () => add(1)));
+    items.push('-', quickAction('insert-before', '이전에 게시물 추가', () => add(-1)), quickAction('insert-after', '다음에 게시물 추가', () => add(1)));
   }
   if (canWrite() && isPublic(p)) {
-    items.push('-', quickAction('copy', '게시물 복제', () => duplicateCard(p)));
+    items.push('-', quickAction('duplicate', '게시물 복제', () => duplicateCard(p)));
     if (isAdmin()) {
       items.push(quickAction('copy', '다른 보드로 복사', () => copyPostModal(p)),
         quickAction('share', '다른 보드로 링크 전송', () => copyPostModal(p, true)));
@@ -3278,7 +3297,7 @@ function postMenu(anchor, p) {
       if (['image', 'album'].includes(file?.type) && (/^https:\/\//i.test(cover) ||
           (api.mode === 'demo' && /^data:image\//i.test(cover) && cover.length < 100000))) {
         const clear = settings().coverImage === cover;
-        items.push(quickAction('grid', clear ? '보드 표지 해제' : '보드 표지로 설정', async () => {
+        items.push(quickAction('cover', clear ? '보드 표지 해제' : '보드 표지로 설정', async () => {
           try {
             const row = await api.updateBoard(S.slug, S.adminKey, { settings: { coverImage: clear ? '' : cover } });
             localChange({ type: 'board', op: 'UPSERT', row });

@@ -16,9 +16,9 @@ const icons = {
   pan: 'M6 12V7a1.6 1.6 0 0 1 3.2 0v5-9a1.6 1.6 0 0 1 3.2 0v9-7a1.6 1.6 0 0 1 3.2 0v7-4a1.6 1.6 0 0 1 3.2 0v7a7 7 0 0 1-13 4l-4-6Q1 10 4 11l2 3',
   laser: 'M10 11l8 9 2-2-9-8zM7 3v2m-4 3H1m2-5 1.5 1.5m7-1.5L10 5m-5 6-2 2m4 0v3m6-9h3',
   select: 'M6 3l13 11h-7l-6 5zM11 13l4 8',
-  pen: 'M6 17 11 3q1-2 2 0l5 14M8 12h8M9 9h6m-5-3h4M4 21l1-3h14l1 3',
+  pen: 'M5 21l2-5q5 2 10 0l2 5M8 12l4-10 4 10q-4 2-8 0Z',
   text: 'M4 7V4h16v3M12 4v16m-3 0h6',
-  note: 'M4 4h10l6 6v10H4zM14 4v6h6M7 17h10',
+  note: 'M4 4h9l7 7v9H4zM13 4v7h7',
   shape: 'M14 3l7 11H8zM9 10a6 6 0 1 0 5 5',
   arrow: 'M4 20 20 4M8 4h12v12',
   image: 'M21 12v7a2 2 0 0 1-2 2H5q-2 0-2-2V5q0-2 2-2h7M3 17l6-7 5 6 2-2 5 5M18 2v8m-4-4h8',
@@ -39,6 +39,8 @@ const names = {
   pan: '화면 이동', laser: '레이저 포인터', select: '선택', pen: '그리기', text: '텍스트',
   note: '메모', shape: '도형', arrow: '커넥터', image: '이미지 올리기', sticker: '스티커', paint: '그림을 그려 이미지로 넣기', compose: '글쓰기와 더 많은 도구',
 };
+// sandbox.js에서 이미 지원하는 단축키만 도구 설명에 표시합니다.
+const shortcut = {pan:'H', laser:'L', select:'V', pen:'P', text:'T', note:'N', shape:'S', sticker:'E'};
 const svgIcon = (key) => `<svg class="sb-glyph" aria-hidden="true" viewBox="0 0 24 24"><path d="${icons[key]}"${key === 'select' ? ' fill="currentColor"' : ''}/></svg>`;
 const shapes = {
   ellipse: ['원', 'M50 5a45 45 0 1 1 0 90 45 45 0 1 1 0-90Z'],
@@ -211,7 +213,9 @@ export function createTools(ctx) {
   };
   function html() {
     if (!toolVisible(active) || (!canWrite() && !['select','pan','laser'].includes(active))) active = 'select';
-    const button = key => !toolVisible(key) ? '' : `<button type="button" title="${names[key]}" aria-label="${names[key]}" data-sb-tool="${key}" aria-pressed="${active === key}">${svgIcon(key)}</button>`;
+    const button = key => !toolVisible(key) ? '' : `<button type="button" aria-label="${names[key]}" data-sb-tool="${key}" aria-pressed="${active === key}"${shortcut[key] ? ` aria-keyshortcuts="${shortcut[key]}"` : ''}>
+      ${svgIcon(key)}<span class="sb-t-hint" aria-hidden="true">${names[key]}${shortcut[key] ? `<kbd>${shortcut[key]}</kbd>` : ''}</span>
+    </button>`;
     return `<aside class="sb-tools" aria-label="작업 도구">
       <div class="sb-t-stack">
         <div class="sb-t-group">${button('pan')}${button('laser')}</div>

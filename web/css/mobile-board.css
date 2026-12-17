@@ -1,0 +1,92 @@
+/* 휴대폰의 상태 표시줄 아래부터 뒤로 가기, 제목, 첫 칸까지 같은 비율로 맞춰요. */
+@media screen and (max-width: 539px), screen and (min-height: 501px) {
+  .board-page:not(:has(.layout-canvas-wrap)) .board-head {
+    padding-left: env(safe-area-inset-left);
+    padding-top: env(safe-area-inset-top);
+    padding-right: max(6px, env(safe-area-inset-right));
+  }
+  .board-home:has(.mobile-back) { width: 44px; height: 44px; }
+  .board-home .mobile-back { width: 24px; height: 24px; }
+  .board-page:not(:has(.layout-canvas-wrap)) .bh-text {
+    margin: clamp(7px, calc(15vw - 44px), 15px) 16px 0 clamp(16px, 5vw, 20px);
+  }
+  .board-page:not(:has(.layout-canvas-wrap)) .bh-text:has(.bh-icon:not(:empty)) {
+    padding-left: clamp(44px, 13.5vw, 54px);
+  }
+  .board-page:not(:has(.layout-canvas-wrap)) .bh-icon { top: 6px; font-size: clamp(26px, 7.5vw, 30px); }
+  .board-page:not(:has(.layout-canvas-wrap)) .bh-title {
+    font-size: clamp(21px, 6.15vw, 24px); font-weight: 660; letter-spacing: -.015em;
+  }
+  .board-page:has(.layout-columns) .board-body { padding-top: clamp(27px, 8.4vw, 34px); }
+  .layout-columns .column, .layout-columns .column-body { gap: clamp(10px, 3.05vw, 12px); }
+  .layout-columns .column-head {
+    font-size: clamp(17px, 5.18vw, 20px); font-weight: 640;
+    min-height: clamp(38px, 10.45vw, 42px); padding-inline: clamp(10px, 3vw, 12px) 0;
+  }
+  .layout-columns .column-head .ui-icon { transform: skewX(9deg) translateY(-4px); }
+  .layout-columns .column:not(.add-column) .column-add { height: clamp(30px, 8.15vw, 33px); }
+  .layout-columns .column-add .ui-icon { width: 18px; height: 18px; }
+}
+
+/* 메뉴를 모서리에 정렬하되 누르는 영역은 그대로 둬요. */
+.board-page:not(:has(.layout-canvas-wrap)) .post-meta [data-act=post-menu] .ui-icon {
+  transform: translate(5px,-3px);
+}
+.board-page:not(:has(.layout-canvas-wrap)) article.post { border-radius: 10px; }
+.board-page:not(:has(.layout-canvas-wrap)) article.post .post-foot {
+  border-top-color: color-mix(in srgb, var(--line) 55%, transparent);
+}
+.board-page:not(:has(.layout-canvas-wrap)) article.post .post-foot .rx-btn:first-child { padding-left: 4px; }
+.board-page:not(.photo-bg):has(.bh-text[data-wallpaper=sky]):not(:has(.layout-canvas-wrap))
+  .bh-actions :is([data-act=search],[data-act=board-menu]) .ui-icon {
+  filter: none;
+}
+
+/* 지도에서 확대·축소 버튼이 열린 사진의 왼쪽 위를 가리지 않도록 아래에 놓아요. */
+.layout-map .leaflet-top.leaflet-left { top: auto; bottom: 22px; }
+.layout-map .leaflet-touch .leaflet-control-zoom {
+  overflow: hidden; border: 0; border-radius: 11px; box-shadow: 0 1px 5px #0003;
+}
+.layout-map .leaflet-touch .leaflet-control-zoom a {
+  width: 38px; height: 38px; line-height: 38px; font-weight: 500;
+}
+.layout-map .leaflet-control-zoom a:focus-visible { outline-offset: -4px; }
+.layout-map .map-pin[style*="#3b5bfd"] { background: #d00092; }
+.layout-map .leaflet-popup-content-wrapper {
+  border-radius: 10px; box-shadow: 0 2px 8px #0002;
+}
+.layout-map .leaflet-popup-content {
+  margin: 6px; min-width: min(calc(65.2vw - 14px), 260px); max-width: min(calc(65.2vw - 14px), 260px);
+}
+.layout-map .map-pop {
+  display: flex; flex-direction: column; padding-top: 5px; color: var(--ink);
+  max-height: max(120px, min(44dvh, 336px)); overscroll-behavior: contain;
+}
+.layout-map .map-pop > * { flex: none; }
+.layout-map .map-pop > :is(.mp-place, b, .mp-body) { padding-inline: 4px; }
+.layout-map .map-pop > :first-child:not(img), .layout-map .map-pop > img:first-child + * {
+  padding-right: 28px;
+}
+.layout-map .map-pop > b { font-size: 15px; }
+.layout-map .map-pop img { order: 1; margin: 6px 0 0; max-height: 28dvh; }
+.layout-map .map-pop .mp-body { margin-block: 3px; line-height: 1.4; }
+.layout-map .map-pop .btn {
+  order: 2; min-height: 36px; margin-top: 6px; background: var(--surface); color: var(--ink);
+}
+.layout-map .leaflet-container a.leaflet-popup-close-button {
+  width: 32px; height: 32px; font: 20px/32px var(--font-sans); color: var(--ink-2);
+  border-radius: 10px; background: #fffffff0;
+}
+
+/* 낮은 화면에서도 확대 버튼과 안내 문구 사이에 사진 카드를 표시할 자리를 남겨요. */
+@media screen and (max-height: 700px) {
+  .layout-map .map-box { min-height: max(150px, calc(100dvh - 240px)); }
+  .layout-map .leaflet-control-zoom { display: flex; }
+  .layout-map .leaflet-touch .leaflet-control-zoom a { border: 0; border-radius: 0; }
+  .layout-map .leaflet-touch .leaflet-control-zoom a + a { border-left: 1px solid var(--line); }
+}
+@media screen and (min-width: 540px) and (max-height: 500px) {
+  /* 지도를 누르는 사이에 화면이 자동으로 스크롤되지 않게 도구 줄 위에 맞춰요. */
+  .layout-map .map-box { min-height: max(156px, calc(100dvh - 175px)); }
+  .layout-map .map-pop { max-height: max(100px, calc(100dvh - 250px)); }
+}
