@@ -11,8 +11,8 @@ import {
   uuid,
   valid,
 } from "./core.ts";
-export const clientId = Deno.env.get("DRIVE_CLIENT_ID") || "";
-const clientSecret = Deno.env.get("DRIVE_CLIENT_SECRET") || "";
+export const clientId = Deno.env.get("DRIVE_CLIENT_ID")?.trim() || "";
+const clientSecret = Deno.env.get("DRIVE_CLIENT_SECRET")?.trim() || "";
 export const configured = !!clientId && !!clientSecret;
 const api = "https://www.googleapis.com/drive/v3";
 const scope = "https://www.googleapis.com/auth/drive.file";
@@ -97,9 +97,32 @@ async function verifier(state: string) {
   return await mac("oauth-pkce:" + state);
 }
 export async function connect(cfg: Settings) {
-  if (!configured || !cfg?.account_hash) {
+  if (!cfg?.account_hash) {
+    return plain("관리자가 먼저 학교 저장소 계정을 지정해야 해요.", 503);
+  }
+  if (!configured) {
+    const missing = [
+      !clientId && "DRIVE_CLIENT_ID  ←  클라이언트 ID",
+      !clientSecret && "DRIVE_CLIENT_SECRET  ←  클라이언트 보안 비밀",
+    ].filter(Boolean);
+    const project = new URL(endpoint).hostname.split(".")[0];
     return plain(
-      "저장소 설정이 필요해요. 관리자에게 Google Drive 연결 설정을 요청해 주세요.",
+      [
+        "Google 로그인 전에 Supabase에서 다음 항목을 설정해 주세요.",
+        ...missing,
+        "",
+        "1. Google Cloud에서 웹 애플리케이션용 OAuth 클라이언트를 여세요.",
+        "https://console.cloud.google.com/auth/clients",
+        "기존 로그인 주소는 유지하고 아래 주소를 승인된 리디렉션 URI에 추가하세요.",
+        redirect,
+        "",
+        "2. 같은 클라이언트에서 발급한 값을 Edge Functions → Secrets에 저장하세요.",
+        "https://supabase.com/dashboard/project/" + project +
+        "/functions/secrets",
+        "계정 로그인 비밀번호는 필요 없어요. 보안 비밀은 채팅에 보내지 마세요.",
+        "",
+        "3. 저장한 뒤 이 페이지를 새로고침하고 지정한 학교 계정을 선택하세요.",
+      ].join("\n"),
       503,
     );
   }

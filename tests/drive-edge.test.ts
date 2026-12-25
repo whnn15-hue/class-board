@@ -322,3 +322,45 @@ check(
     assert.equal((await call("start")).status, 403);
   },
 );
+
+Deno.test("setup lists only absent secret names and never shows credential values", async () => {
+  const id = Deno.env.get("DRIVE_CLIENT_ID")!;
+  const secret = Deno.env.get("DRIVE_CLIENT_SECRET")!;
+  try {
+    for (
+      const [hasId, hasSecret] of [[false, false], [true, false], [false, true]]
+    ) {
+      Deno.env.set("DRIVE_CLIENT_ID", hasId ? id : " ");
+      Deno.env.set("DRIVE_CLIENT_SECRET", hasSecret ? secret : "");
+      const mod = hasId
+        ? await import("../supabase/functions/drive-media/google.ts?id-only")
+        : hasSecret
+        ? await import(
+          "../supabase/functions/drive-media/google.ts?secret-only"
+        )
+        : await import("../supabase/functions/drive-media/google.ts?none");
+      const response = await mod.connect({
+        account_hash: accountHash,
+        enabled: false,
+      });
+      const body = await response.text();
+      assert.equal(response.status, 503);
+      assert.equal(body.includes("DRIVE_CLIENT_ID"), !hasId);
+      assert.equal(body.includes("DRIVE_CLIENT_SECRET"), !hasSecret);
+      assert.ok(
+        !body.includes(id) && !body.includes(secret) &&
+          !body.includes(accountHash),
+      );
+      assert.ok(body.includes(base + "/callback"));
+      assert.ok(body.includes("/project/test-project/functions/secrets"));
+      const notRegistered = await mod.connect({
+        enabled: false,
+        account_hash: "",
+      });
+      assert.ok((await notRegistered.text()).includes("계정을 지정"));
+    }
+  } finally {
+    Deno.env.set("DRIVE_CLIENT_ID", id);
+    Deno.env.set("DRIVE_CLIENT_SECRET", secret);
+  }
+});
