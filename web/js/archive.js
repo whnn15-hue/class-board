@@ -53,8 +53,15 @@ function stamp(d = new Date()) {
 // 보관 파일 만들기
 // ------------------------------------------------------------------
 
-export async function buildArchive({ storageBase, board, sections, posts, comments, onProgress = () => {} }) {
-  const own = (u) => typeof u === 'string' && (/^data:/i.test(u) || (storageBase && u.startsWith(storageBase)));
+export async function buildArchive({ storageBase, media, board, sections, posts, comments, onProgress = () => {} }) {
+  const own = (u) => typeof u === 'string' && (/^data:/i.test(u) || (storageBase && u.startsWith(storageBase)) || media?.isFile(u));
+  const privateFiles = new Set();
+  if (media) {
+    for (const p of posts) {
+      if (p.approved && !(p.publish_at && new Date(p.publish_at) > new Date())) continue;
+      mapAttachment(p.attachment, u => { if (media.isFile(u)) privateFiles.add(u); return u; });
+    }
+  }
   const keys = new Map();
   const want = (u) => {
     if (!own(u)) return u;
@@ -107,7 +114,9 @@ export async function buildArchive({ storageBase, board, sections, posts, commen
       created_at: c.created_at,
     })),
   };
-  if (data.board.settings.backgroundImage) data.board.settings.backgroundImage = want(data.board.settings.backgroundImage);
+  for (const field of ['backgroundImage', 'coverImage']) {
+    if (data.board.settings[field]) data.board.settings[field] = want(data.board.settings[field]);
+  }
 
   // 사진과 파일을 모아요.
   const list = [...keys.entries()];
@@ -120,14 +129,19 @@ export async function buildArchive({ storageBase, board, sections, posts, commen
     try {
       if (/^data:/i.test(u)) assets[k] = u;
       else {
-        const r = await fetch(u, { cache: 'no-store' });
+        const r = await fetch(privateFiles.has(u) ? media.display(u) : u, { cache: 'no-store' });
         if (!r.ok) throw new Error(String(r.status));
+        // 대형 이관 영상은 보관 파일에 다 담을 수 없어 원래 주소를 유지해요.
+        if (media?.isFile(u) && Number(r.headers.get('Content-Length')) > 25 * 1024 * 1024) {
+          await r.body?.cancel();
+          throw new Error('too-large-for-restore');
+        }
         assets[k] = await blobToDataUrl(await r.blob());
       }
       total += assets[k].length;
       if (total > MAX_TOTAL) throw Object.assign(new Error('too-big'), { tooBig: true });
     } catch (e) {
-      if (e.tooBig) throw new Error('사진과 파일이 너무 많아서(400MB 넘음) 한 파일로 묶을 수 없어요. 동영상 글을 몇 개 지우고 다시 해 주세요.');
+      if (e.tooBig) throw new Error('사진과 파일이 너무 많아서(400MB 넘음) 한 파일로 묶을 수 없어요.');
       missing++;
       assets[k] = null;
     }
@@ -138,7 +152,9 @@ export async function buildArchive({ storageBase, board, sections, posts, commen
   const back = new Map(list.map(([u, k]) => [k, u]));
   const fix = (v) => (typeof v === 'string' && v.startsWith('asset:') && !assets[v.slice(6)] ? back.get(v.slice(6)) : v);
   data.posts.forEach((p) => (p.attachment = mapAttachment(p.attachment, fix)));
-  if (data.board.settings.backgroundImage) data.board.settings.backgroundImage = fix(data.board.settings.backgroundImage);
+  for (const field of ['backgroundImage', 'coverImage']) {
+    if (data.board.settings[field]) data.board.settings[field] = fix(data.board.settings[field]);
+  }
 
   const parts = [
     VIEWER_HEAD.replace('__TITLE__', esc(board.title)),
@@ -193,6 +209,10 @@ const EXT = {
 export async function restoreArchive({ api, data, onProgress = () => {} }) {
   const id = crypto.randomUUID ? crypto.randomUUID() : null;
   const keys = Object.keys(data.assets || {});
+  const driveRestore = keys.length && await api.media?.enabled();
+  if (driveRestore && (!id || !(await api.isGoogleOwner()))) {
+    throw new Error('보관 파일의 첨부를 불러오려면 관리자 계정으로 로그인해 주세요.');
+  }
   const urls = {};
   let done = 0;
   let failed = 0;
@@ -200,10 +220,11 @@ export async function restoreArchive({ api, data, onProgress = () => {} }) {
   await pool(keys, 3, async (k) => {
     try {
       const dataUrl = data.assets[k];
+      if (!/^data:[^,]*;base64,/i.test(dataUrl)) throw new Error('보관 파일의 첨부가 잘못되었어요.');
       const blob = await (await fetch(dataUrl)).blob();
       const type = blob.type || 'application/octet-stream';
       const ext = EXT[type.split(';')[0]] || (type.split('/')[1] || 'bin').replace(/[^a-z0-9]/gi, '').slice(0, 5) || 'bin';
-      urls[k] = await api.uploadImage(id || 'restore', blob, ext, type);
+      urls[k] = await api.uploadImage(id || 'restore', blob, ext, type, { restore: true });
     } catch {
       failed++;
       urls[k] = null;
@@ -212,9 +233,14 @@ export async function restoreArchive({ api, data, onProgress = () => {} }) {
     onProgress(`사진과 파일을 올리는 중 (${done}/${keys.length})`);
   });
 
+  if (driveRestore && failed) {
+    throw new Error(`드라이브에 올리지 못한 파일이 ${failed}개 있어요. 보드를 만들지 않았어요.`);
+  }
   const swap = (u) => (typeof u === 'string' && u.startsWith('asset:') ? urls[u.slice(6)] || '' : u);
   const settings = { ...(data.board.settings || {}) };
-  if (settings.backgroundImage) settings.backgroundImage = swap(settings.backgroundImage);
+  for (const field of ['backgroundImage', 'coverImage']) {
+    if (settings[field]) settings[field] = swap(settings[field]);
+  }
   const payload = {
     id,
     board: { ...data.board, settings },

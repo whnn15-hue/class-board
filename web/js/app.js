@@ -363,6 +363,7 @@ function leaveSandbox() {
 }
 
 async function route() {
+  api.media?.clear();
   leaveSandbox();
   closeAll();
   if (S.map) {
@@ -584,6 +585,10 @@ function teacherBoxHtml() {
 async function showStorageUse() {
   const box = $('#storage-use');
   if (!box) return;
+  if (await api.media?.enabled().catch(() => false)) {
+    box.textContent = '새로 올린 사진과 파일은 학교 구글 드라이브에 저장돼요.';
+    return;
+  }
   const u = await api.cleanup();
   if (!u || u.error || !$('#storage-use')) return;
   const limit = 1024 * 1024 * 1024;
@@ -782,6 +787,25 @@ function applySnapshot(data) {
   S.comments = new Map(data.comments.map((c) => [c.id, c]));
   S.myRx = data.my_reactions || {};
   S.myVotes = data.my_votes || {};
+  preparePrivateMedia(data.posts);
+}
+
+// 원본 주소는 실시간 전송, 복제, 저장에 사용하고 서명된 주소는 화면에서만 사용해요.
+function displayAttachment(p, att = p?.attachment) {
+  return api.media && (!p || !isPublic(p)) ? api.media.view(att) : att;
+}
+
+function preparePrivateMedia(posts) {
+  if (!api.media) return;
+  const slug = S.slug;
+  const pending = posts.filter(p => !isPublic(p) && canEdit(p) && p.attachment);
+  if (!pending.length) return;
+  api.media.prepare(pending, S.token, isAdmin() ? S.adminKey : null).then(changed => {
+    if (changed && slug === S.slug) {
+      scheduleRender();
+      refreshOpenPost();
+    }
+  });
 }
 
 async function resync() {
@@ -830,6 +854,7 @@ function onEvent(ev) {
       else if (newer(S.posts.get(row.id), row)) {
         if (!S.posts.has(row.id)) S.fresh.add(row.id);
         S.posts.set(row.id, row);
+        preparePrivateMedia([row]);
       }
     }
   } else if (type === 'section') {
@@ -945,7 +970,20 @@ function renderBody() {
     S.map = null;
   }
   const scrolls = [...body.querySelectorAll('[data-scroll]')].map((el) => [el.dataset.scroll, el.scrollLeft, el.scrollTop]);
+  // 실시간 갱신이 도착해도 같은 게시물의 재생 위치를 유지해요.
+  const players = new Map();
+  const playerSelector = '.post video, .post audio';
+  for (const player of body.querySelectorAll(playerSelector)) {
+    const id = player.closest('.post').dataset.id;
+    if (id && !player.error && !player.ended) players.set(id, { player, playing: !player.paused });
+  }
   body.innerHTML = noticeHtml() + renderLayout();
+  for (const next of body.querySelectorAll(playerSelector)) {
+    const saved = players.get(next.closest('.post').dataset.id);
+    if (!saved || saved.player.src !== next.src || saved.player.tagName !== next.tagName) continue;
+    next.replaceWith(saved.player);
+    if (saved.playing && saved.player.paused) saved.player.play().catch(() => {});
+  }
   scrolls.forEach(([k, l, t]) => {
     const el = body.querySelector(`[data-scroll="${k}"]`);
     if (el) {
@@ -1099,7 +1137,7 @@ function renderCanvas(posts) {
     settingsModal, shareModal, boardUrl, openPost, postCard, composer, uploadAttachment, drawPad,
     commentsOf, randomHex, confirmDialog: async message => confirm(message),
   });
-  return sandbox.html(posts);
+  return sandbox.html(posts.map(p => isPublic(p) ? p : { ...p, attachment: displayAttachment(p) }));
 }
 
 function renderTimeline(posts) {
@@ -1189,7 +1227,8 @@ function renderMap(body) {
   S.mapLayer.clearLayers();
   placed.forEach((p) => {
     const mk = window.L.marker([p.lat, p.lng], { icon: pinIcon(p), title: p.title || p.place || '' });
-    const thumb = p.attachment?.type === 'image' ? safeUrl(p.attachment.thumb) || safeUrl(p.attachment.url) : p.attachment?.type === 'album' ? safeUrl(p.attachment.items?.[0]?.thumb) || safeUrl(p.attachment.url) : '';
+    const att = displayAttachment(p);
+    const thumb = att?.type === 'image' ? safeUrl(att.thumb) || safeUrl(att.url) : att?.type === 'album' ? safeUrl(att.items?.[0]?.thumb) || safeUrl(att.url) : '';
     mk.bindPopup(
       `<div class="map-pop">${thumb ? `<img src="${esc(thumb)}" alt="" />` : ''}
         ${p.place ? `<div class="mp-place">📍 ${esc(p.place)}</div>` : ''}
@@ -1249,6 +1288,7 @@ function pollHtml(p, big) {
 function attachmentHtml(att, big = false, p = null) {
   if (!att) return '';
   if (att.type === 'poll') return p ? pollHtml(p, big) : '';
+  att = displayAttachment(p, att);
   const url = safeUrl(att.url);
   if (!url && !/^blob:/.test(att.url || '')) return '';
   if (att.type === 'album') {
@@ -1286,7 +1326,7 @@ function attachmentHtml(att, big = false, p = null) {
     const preview = big && isPdf ? `<iframe class="pdf-view" src="${esc(url)}" title="${esc(att.name || '문서')}"></iframe>` : '';
     return `<div class="post-att file-att">${preview}<a class="file-card" href="${esc(url)}" target="_blank" rel="noopener noreferrer" download="${esc(att.name || '')}">
       <span class="fc-ico">${fileIcon(att.name, att.mime)}</span><span class="fc-text"><b>${esc(att.name || '파일')}</b><small>${esc(fileSize(att.size))} · 열기</small></span></a>
-      ${big && office ? `<a class="btn small" style="margin-top:6px" target="_blank" rel="noopener noreferrer" href="https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(url)}">👀 온라인으로 미리 보기</a>` : ''}</div>`;
+      ${big && office && p && isPublic(p) ? `<a class="btn small" style="margin-top:6px" target="_blank" rel="noopener noreferrer" href="https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(url)}">👀 온라인으로 미리 보기</a>` : ''}</div>`;
   }
   return `<a class="post-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">
     <span class="pl-ico">🔗</span><span class="pl-text"><div class="pl-host">${esc(att.name || hostOf(url))}</div><div class="pl-url">${esc(url)}</div></span></a>`;
@@ -1682,22 +1722,33 @@ const MAX_FILE = 25 * 1024 * 1024;
 
 // 파일 하나를 올리고 첨부 정보를 돌려줘요.
 async function uploadAttachment(f, name) {
+  const board = S.board.id;
+  const access = { adminKey: isAdmin() ? S.adminKey : null };
   const fname = (name || f.name || 'file').slice(0, 200);
   if (f.size > MAX_FILE) throw new Error('파일이 너무 커요. 25MB까지 올릴 수 있어요.');
-  const type = (f.type || '').split(';')[0];
+  let type = (f.type || '').split(';')[0].toLowerCase();
+  // 모바일 파일 선택기가 MIME 형식을 주지 않는 경우에도 사진과 동영상을 바로 표시해요.
+  if (!type || type === 'application/octet-stream') {
+    const suffix = /[.]([a-z0-9]+)$/i.exec(fname)?.[1].toLowerCase();
+    const bySuffix = {
+      jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif',
+      mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime',
+    };
+    if (Object.hasOwn(bySuffix, suffix)) type = bySuffix[suffix];
+  }
   if (type.startsWith('image/') && type !== 'image/svg+xml') {
     const big = await shrinkImage(f, 1600, 0.82);
     const small = big.ext === 'gif' ? null : await shrinkImage(f, 480, 0.72);
     const [url, thumb] = await Promise.all([
-      api.uploadImage(S.board.id, big.blob, big.ext),
-      small ? api.uploadImage(S.board.id, small.blob, small.ext) : null,
+      api.uploadImage(board, big.blob, big.ext, null, access),
+      small ? api.uploadImage(board, small.blob, small.ext, null, access) : null,
     ]);
     return { type: 'image', url, thumb: thumb || null, name: fname };
   }
   let ext = (fname.includes('.') ? fname.split('.').pop() : '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6);
   if (!ext) ext = { 'audio/webm': 'webm', 'video/webm': 'webm', 'audio/mp4': 'm4a', 'video/mp4': 'mp4', 'audio/ogg': 'ogg' }[type] || 'bin';
   if (['html', 'htm', 'svg', 'js', 'xhtml'].includes(ext)) throw new Error('이 종류의 파일은 올릴 수 없어요.');
-  const url = await api.uploadImage(S.board.id, f, ext, type || 'application/octet-stream');
+  const url = await api.uploadImage(board, f, ext, type || 'application/octet-stream', access);
   const kind = type.startsWith('audio/') ? 'audio' : type.startsWith('video/') ? 'video' : 'file';
   return { type: kind, url, name: fname, mime: type || null, size: f.size };
 }
@@ -1842,12 +1893,14 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
       return;
     }
     const x = `<button type="button" class="att-x" id="cp-att-x">✕ 빼기</button>`;
-    if (att.type === 'image') box.innerHTML = `<img src="${esc(safeUrl(att.thumb) || safeUrl(att.url))}" alt="" />${x}`;
-    else if (att.type === 'poll') {
+    if (att.type === 'image') {
+      const preview = displayAttachment(att === post?.attachment ? post : null, att);
+      box.innerHTML = `<img src="${esc(safeUrl(preview.thumb) || safeUrl(preview.url))}" alt="" />${x}`;
+    } else if (att.type === 'poll') {
       box.innerHTML = `<div class="poll-edit">${x}<b>📊 ${esc(att.question || '투표')}</b><ol>${att.options.map((o) => `<li>${esc(o)}</li>`).join('')}</ol>
         <button type="button" class="btn small" id="cp-poll-edit">투표 고치기</button></div>`;
       $('#cp-poll-edit', m).onclick = () => pollBuilder(att, setAtt);
-    } else box.innerHTML = `<div style="position:relative;padding-top:30px">${x}${attachmentHtml(att, false, { id: '', attachment: att, poll_counts: {} })}</div>`;
+    } else box.innerHTML = `<div style="position:relative;padding-top:30px">${x}${attachmentHtml(att, false, att === post?.attachment ? post : null)}</div>`;
     $('#cp-att-x', m).onclick = () => setAtt(null);
   };
   const drawLoc = () => {
@@ -2503,7 +2556,10 @@ function drawPostDetail(m, first) {
   const keepDraft = $('#cm-body', m)?.value || '';
   const hadFocus = document.activeElement?.id === 'cm-body';
   const comments = commentsOf(p.id);
-  const vid = $('.post-video iframe', pd);
+  const player = $('.video-file video, .post-att audio', pd);
+  const mediaUrl = displayAttachment(p)?.url;
+  const keepPlayer = player && player.getAttribute('src')?.split('#')[0] === mediaUrl;
+  const vid = keepPlayer ? player : $('.post-video iframe', pd);
   const card = `<article class="post c-${p.color || 'white'}" data-id="${p.id}">
       ${vid && !first ? '' : previewObject(p) || attachmentHtml(p.attachment, true, p)}
       <div class="post-inner">
@@ -2543,8 +2599,10 @@ function drawPostDetail(m, first) {
     const tmp = document.createElement('div');
     tmp.innerHTML = card;
     const fresh = tmp.firstElementChild;
-    fresh.insertBefore(vid.closest('.post-att'), fresh.firstChild);
-    old.replaceWith(fresh);
+    // 플레이어를 DOM에서 떼어 내면 모바일 브라우저가 영상을 다시 불러와요.
+    old.className = fresh.className;
+    for (const child of [...old.children]) if (!child.contains(vid)) child.remove();
+    old.append(...fresh.children);
     pd.querySelector('.comments')?.remove();
     pd.insertAdjacentHTML('beforeend', commentsHtml);
   } else {
@@ -2808,8 +2866,8 @@ function settingsModal() {
     box.outerHTML = '<span class="muted" id="st-photo-img">올리는 중…</span>';
     try {
       const big = await shrinkImage(f, 1920, 0.8);
-      draft.settings.backgroundImage = await api.uploadImage(S.board.id, big.blob, big.ext);
-      $('#st-photo-img', m).outerHTML = `<img src="${esc(draft.settings.backgroundImage)}" alt="" id="st-photo-img" />`;
+      draft.settings.backgroundImage = await api.uploadImage(b.id, big.blob, big.ext, null, { adminKey: S.adminKey });
+      $('#st-photo-img', m).outerHTML = `<img src="${esc(api.media?.display(draft.settings.backgroundImage) || draft.settings.backgroundImage)}" alt="" id="st-photo-img" />`;
     } catch (err) {
       toast(errMsg(err), true);
       $('#st-photo-img', m).textContent = '없음';
@@ -3253,7 +3311,7 @@ function postMenu(anchor, p) {
   if (src) {
     items.push('-');
     if (['image', 'album', 'audio', 'file'].includes(file.type) || isVideoFile(file)) {
-      items.push(quickAction('download', file.type === 'album' ? '첫 사진 다운로드' : '첨부파일 다운로드', () => saveAttachment(src, file.name)));
+      items.push(quickAction('download', file.type === 'album' ? '첫 사진 다운로드' : '첨부파일 다운로드', () => saveAttachment(safeUrl(displayAttachment(p).url), file.name)));
     }
     if (/^https?:/i.test(src)) items.push(quickAction('paperclip', '첨부파일 링크 복사', () => copyText(src)));
   }
@@ -3418,7 +3476,7 @@ function activityModal() {
       <details open>
         <summary>${group === 'author' ? avatarHtml(name, '', 'ava xs') : panelIcon('clock')}<b>${esc(name)}</b><span>${panelIcon('grid')} ${rows.length}</span></summary>
         <div class="panel-block">${rows.map(p => {
-          const a = p.attachment;
+          const a = displayAttachment(p);
           const src = a?.type === 'image' ? safeUrl(a.thumb) || safeUrl(a.url)
             : a?.type === 'album' ? safeUrl(a.items?.[0]?.thumb) : '';
           return `<button type="button" data-activity-id="${esc(p.id)}"><span>
@@ -3888,6 +3946,7 @@ function archiveModal({ auto = null, del = false } = {}) {
       await resync();
       const file = await buildArchive({
         storageBase: api.storageBase,
+        media: api.media,
         board: S.board,
         sections: sortedSections(),
         posts: [...S.posts.values()],
@@ -3910,9 +3969,12 @@ function archiveModal({ auto = null, del = false } = {}) {
       } else {
         downloadBlob(file.blob, file.filename);
         msg(`✅ 내려받았어요: ${file.filename} (${fileSize(file.blob.size)})`);
-        if (deleteIt && !confirm('파일이 잘 저장됐나요? 확인을 누르면 보드를 지워요.')) return busy(false);
+        if (deleteIt && !file.missing && !confirm('파일이 잘 저장됐나요? 확인을 누르면 보드를 지워요.')) return busy(false);
       }
-      if (file.missing) toast(`파일 ${file.missing}개는 가져오지 못해서 원래 주소로 남겼어요.`, true);
+      if (file.missing) {
+        toast(`파일 ${file.missing}개는 원래 주소로 남겼어요.${deleteIt ? ' 원본 보드는 삭제하지 않았어요.' : ''}`, true);
+        return busy(false);
+      }
       if (deleteIt) {
         await removeBoardNow();
         m._close();
@@ -4129,7 +4191,7 @@ document.addEventListener('click', async (e) => {
     case 'zoom': {
       if (card?.dataset.justDragged) return;
       const post = p || S.posts.get(el.closest('[data-id]')?.dataset.id);
-      const album = post?.attachment?.type === 'album' ? post.attachment.items.map((x) => x.url) : [el.dataset.src];
+      const album = post?.attachment?.type === 'album' ? displayAttachment(post).items.map((x) => x.url) : [el.dataset.src];
       let i = Math.max(0, +(el.dataset.album || 0));
       const lb = document.createElement('div');
       lb.className = 'lightbox';
@@ -4262,6 +4324,7 @@ setInterval(() => S.slug && !document.querySelector('.modal-back') && scheduleRe
     api.auth.onChange((u) => {
       if ((u?.id || null) === (S.user?.id || null)) return;
       // 계정을 바꾸면 이전 보드의 실시간 채널, 대기 글과 작업 중인 요청도 버려요.
+      api.media?.clear();
       S.unsub?.();
       clearInterval(S.resyncTimer);
       teacherVisits.clear();
