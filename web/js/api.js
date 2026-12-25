@@ -1,6 +1,8 @@
 // 데이터 계층: Supabase 모드와 체험(demo) 모드가 같은 함수를 제공해요.
 // 실시간 이벤트 모양: { type: 'post'|'section'|'comment'|'board', op: 'UPSERT'|'DELETE'|'PATCH', row?, id?, patch? }
 
+import { createDriveMedia } from './drive-media.js';
+
 const cfg = window.CLASS_BOARD_CONFIG || {};
 
 // 주소 끝에 ?demo 를 붙이면 진짜 서버 대신 체험 모드로 열려요 (디자인 작업, 연습용).
@@ -41,9 +43,11 @@ function supabaseApi(url, anonKey) {
   }
 
   const channels = new Map();
+  const media = createDriveMedia(url, anonKey, () => client.auth.getSession());
 
   return {
     mode: 'supabase',
+    media,
     createBoard: (b) =>
       rpc('create_board', {
         p_title: b.title,
@@ -144,10 +148,12 @@ function supabaseApi(url, anonKey) {
     isGoogleOwner: () => rpc('is_google_owner', {}),
     teacherBoards: (key) => rpc('teacher_boards', { p_teacher_key: key }),
 
-    async uploadImage(boardId, blob, ext, type) {
+    async uploadImage(boardId, blob, ext, type, options) {
+      const mime = (type || blob.type || 'application/octet-stream').split(';')[0].toLowerCase();
+      if (await media.enabled()) return media.upload(boardId, blob, mime, options);
       const path = `${boardId}/${Date.now()}-${randomHex(6)}.${ext}`;
       const { error } = await client.storage.from('uploads').upload(path, blob, {
-        contentType: type || blob.type || 'application/octet-stream',
+        contentType: mime,
         cacheControl: '31536000',
         upsert: false,
       });
