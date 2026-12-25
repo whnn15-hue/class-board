@@ -13,6 +13,11 @@ const errors: Record<string, string> = {
   reconnect: "학교 계정 연결을 다시 승인해 주세요.",
   full: "학교 드라이브에 빈 공간이 없어요.",
   folder_private: "보관 폴더의 소유권, 비공개 설정, 쓰기 권한을 확인해 주세요.",
+  folder_missing: "저장 폴더가 휴지통에 있거나 폴더 상태를 확인할 수 없어요.",
+  folder_owner: "학교 계정이 보관 폴더의 소유자인지 확인해 주세요.",
+  folder_shared:
+    "보관 폴더의 비공개 상태를 확인할 수 없어요. 학교 계정의 기본 공유 설정을 확인해 주세요.",
+  folder_write: "학교 계정에 보관 폴더에 파일을 추가할 권한이 없어요.",
   drive_issue: "학교 계정의 Drive API와 저장 권한을 확인해 주세요.",
 };
 async function route(req: Request, path: string, q: URLSearchParams) {

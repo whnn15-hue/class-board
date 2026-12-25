@@ -108,7 +108,10 @@ export async function upload(req: Request, cfg: Settings, board: string) {
     await update(id, { drive_id: driveId, sha256: sha });
     const stored = await send(cfg, location, mime, bytes);
     requireThat(
-      stored.id === driveId && Number(stored.size) === bytes.length &&
+      stored.id === driveId && stored.shared === false &&
+        stored.ownedByMe === true &&
+        stored.parents?.includes(cfg.folder_id) &&
+        Number(stored.size) === bytes.length &&
         stored.sha256Checksum === sha,
       502,
       "bad_copy",
@@ -256,8 +259,9 @@ export async function importFile(req: Request, cfg: Settings, action: string) {
     try {
       const info = await metadata(cfg, row.drive_id);
       requireThat(
-        info.id === row.drive_id && info.ownedByMe && !info.shared &&
-          !info.trashed && info.parents?.includes(cfg.folder_id) &&
+        info.id === row.drive_id && info.ownedByMe === true &&
+          info.shared === false &&
+          info.trashed === false && info.parents?.includes(cfg.folder_id) &&
           info.appProperties?.classBoardID === id &&
           Number(info.size) === size && info.sha256Checksum === sha256,
         409,

@@ -58,6 +58,10 @@ function fixture() {
     uploads: 0,
     activated: 0,
     created: 0,
+    folderShared: false,
+    writable: true,
+    owned: true,
+    folderCreated: 0,
   };
   const ok = (v: unknown) => Response.json(v);
   const fake = async (resource: RequestInfo | URL, init: RequestInit = {}) => {
@@ -123,16 +127,25 @@ function fixture() {
         storageQuota: { limit: "100", usage: "20" },
       });
     }
+    if (p === "/drive/v3/files" && init.method === "POST") {
+      assert.equal(u.searchParams.get("ignoreDefaultVisibility"), "true");
+      assert.deepEqual(JSON.parse(String(init.body)).parents, ["root"]);
+      f.folderCreated++;
+      return ok({ id: folder });
+    }
     if (p.endsWith("/" + folder)) {
       return ok({
-        ownedByMe: true,
+        ownedByMe: f.owned,
+        shared: f.folderShared,
+        trashed: false,
         mimeType: "application/vnd.google-apps.folder",
-        capabilities: { canAddChildren: true },
+        capabilities: { canAddChildren: f.writable },
       });
     }
     if (p.endsWith("generateIds")) return ok({ ids: [driveId] });
     if (p.startsWith("/upload/")) {
       if (init.method === "POST") {
+        assert.equal(u.searchParams.get("ignoreDefaultVisibility"), "true");
         const data = JSON.parse(String(init.body));
         assert.deepEqual(data.parents, [folder]);
         assert.equal(data.id, driveId);
@@ -147,6 +160,9 @@ function fixture() {
       f.uploads++;
       return ok({
         id: driveId,
+        shared: false,
+        ownedByMe: true,
+        parents: [folder],
         size: bytes.length,
         sha256Checksum: f.checksum,
       });
@@ -156,6 +172,8 @@ function fixture() {
         return ok({
           id: driveId,
           ownedByMe: true,
+          shared: false,
+          trashed: false,
           parents: [folder],
           appProperties: { classBoardID: row.id },
           size: row.size,
@@ -235,6 +253,34 @@ check(
       200,
     );
     assert.equal(f.activated, 1);
+  },
+);
+check(
+  "new school folder is private and remains private at upload time",
+  async (f) => {
+    f.cfg.folder_id = "";
+    const authorize = async () => {
+      const link = new URL(
+        (await request("/connect")).headers.get("Location")!,
+      );
+      return request(
+        "/callback?state=" + link.searchParams.get("state") + "&code=test",
+      );
+    };
+    assert.equal((await authorize()).status, 200);
+    assert.equal(f.folderCreated, 1);
+    f.cfg.folder_id = folder;
+    f.folderShared = true;
+    assert.equal((await authorize()).status, 403);
+    assert.equal((await upload()).status, 403);
+    f.folderShared = false;
+    f.owned = false;
+    assert.equal((await authorize()).status, 403);
+    f.owned = true;
+    f.writable = false;
+    assert.equal((await authorize()).status, 403);
+    assert.equal(f.activated, 1);
+    assert.equal(f.created, 0);
   },
 );
 check("board and restore permissions checked before uploading", async (f) => {

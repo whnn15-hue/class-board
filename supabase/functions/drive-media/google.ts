@@ -197,30 +197,24 @@ export async function callback(cfg: Settings, q: URLSearchParams) {
   }
   let folder = cfg.folder_id;
   if (!folder) {
-    const newFolder = await (await google(token, api + "/files?fields=id", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: "우리 보드 첨부파일",
-        mimeType: folderType,
-        parents: ["root"],
-        appProperties: { purpose: "class-board-media" },
-      }),
-    })).json();
+    const newFolder = await (await google(
+      token,
+      api + "/files?fields=id&ignoreDefaultVisibility=true",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: "우리 보드 첨부파일",
+          mimeType: folderType,
+          parents: ["root"],
+          appProperties: { purpose: "class-board-media" },
+        }),
+      },
+    )).json();
     folder = newFolder.id;
   }
   requireThat(folder && googleID.test(folder), 502);
-  const meta = await (await google(
-    token,
-    api + "/files/" + folder +
-      "?fields=trashed,ownedByMe,mimeType,shared,capabilities(canAddChildren)",
-  )).json();
-  requireThat(
-    !meta.trashed && meta.ownedByMe && !meta.shared &&
-      meta.capabilities?.canAddChildren && meta.mimeType === folderType,
-    403,
-    "folder_private",
-  );
+  await checkFolder(token, folder);
   requireThat(
     await rpc<boolean>("drive_activate", {
       p_hash: cfg.account_hash,
@@ -236,6 +230,22 @@ export async function callback(cfg: Settings, q: URLSearchParams) {
     "학교 Google Drive를 연결했어요. 첨부파일은 ‘우리 보드 첨부파일’ 폴더에 저장돼요. 창을 닫고 우리 보드로 돌아가세요.",
   );
 }
+async function checkFolder(token: string, folder: string) {
+  requireThat(googleID.test(folder), 403, "folder_private");
+  const meta = await (await google(
+    token,
+    api + "/files/" + folder +
+      "?fields=trashed,ownedByMe,mimeType,shared,capabilities(canAddChildren)",
+  )).json();
+  requireThat(
+    meta.trashed === false && meta.mimeType === folderType,
+    403,
+    "folder_missing",
+  );
+  requireThat(meta.ownedByMe === true, 403, "folder_owner");
+  requireThat(meta.shared === false, 403, "folder_shared");
+  requireThat(meta.capabilities?.canAddChildren === true, 403, "folder_write");
+}
 export async function startUpload(
   cfg: Settings,
   id: string,
@@ -245,13 +255,15 @@ export async function startUpload(
   knownID?: string | null,
 ) {
   const token = await access(cfg);
+  // A folder can become shared after authorization. Check before sending any bytes.
+  await checkFolder(token, cfg.folder_id!);
   const driveId = knownID ||
     (await (await google(token, api + "/files/generateIds?count=1&space=drive"))
       .json()).ids[0];
   requireThat(googleID.test(driveId), 502);
   const res = await google(
     token,
-    "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,size,sha256Checksum",
+    "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&ignoreDefaultVisibility=true&fields=id,size,sha256Checksum,shared,ownedByMe,parents",
     {
       method: "POST",
       headers: {
