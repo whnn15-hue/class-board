@@ -147,6 +147,7 @@ function supabaseApi(url, anonKey) {
       rpc('delete_comment', { p_id: id, p_token: token, p_admin_key: adminKey || null }),
     isGoogleOwner: () => rpc('is_google_owner', {}),
     teacherBoards: (key) => rpc('teacher_boards', { p_teacher_key: key }),
+    searchBoards: (key, query) => rpc('search_boards', { p_teacher_key: key, p_query: query }),
 
     async uploadImage(boardId, blob, ext, type, options) {
       const mime = (type || blob.type || 'application/octet-stream').split(';')[0].toLowerCase();
@@ -710,6 +711,20 @@ function demoApi() {
           posts: Object.values(db.posts).filter((p) => p.board_id === b.id && p.approved).length,
           pending: Object.values(db.posts).filter((p) => p.board_id === b.id && !p.approved).length,
         }));
+    },
+
+    // 제목, 설명, 글, 댓글에 검색어가 들어 있는 보드의 주소를 돌려줘요.
+    async searchBoards(key, query) {
+      if (teacherHash() !== await sha256(key)) fail('선생님 코드가 맞지 않아요.');
+      const q = String(query || '').trim().toLowerCase();
+      if (q.length < 2 || q.length > 100) return [];
+      const db = load();
+      const has = (text) => typeof text === 'string' && text.toLowerCase().includes(q);
+      const inBoard = (rows, b, fields) => Object.values(rows).some((r) => r.board_id === b.id && fields.some((f) => has(r[f])));
+      return Object.values(db.boards)
+        .filter((b) => has(b.title) || has(b.description)
+          || inBoard(db.posts, b, ['title', 'body']) || inBoard(db.comments, b, ['body']))
+        .map((b) => b.slug);
     },
 
     async uploadImage(_boardId, blob) {

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boardAge, boardModifiedAt, mergeTeacherBoards } from '../web/js/dashboard.js';
+import { boardAge, boardModifiedAt, mergeTeacherBoards, homeView, homeHash, sortBoards, matchesSearch } from '../web/js/dashboard.js';
 import { CANVAS_STARTERS, createCanvasStarter } from '../web/js/canvas-starters.js';
 import { readObject } from '../web/js/canvas-model.js';
 
@@ -74,4 +74,42 @@ test('샌드박스 양식은 카드와 편집 가능한 개체를 한 번에 만
     }
   }
   assert.throws(() => createCanvasStarter(api, board, 'unknown'), /샌드박스/);
+});
+
+test('홈의 화면마다 주소가 있고 모르는 주소는 최근으로 간다', () => {
+  for (const view of ['mine', 'trash', 'stars', 'import', 'gallery', 'learn', 'create', 'teacher']) {
+    assert.equal(homeHash(view), '#/' + view);
+    assert.equal(homeView('/' + view), view);
+  }
+  assert.equal(homeHash('recent'), '#/');
+  assert.equal(homeView('/'), 'recent');
+  assert.equal(homeView(''), 'recent');
+  assert.equal(homeView('/recent'), 'recent');
+  assert.equal(homeView('/unknown'), 'recent');
+  assert.equal(homeView('/b'), 'recent');
+  assert.equal(homeHash('a1b2c3d4e5f6'), '#/folder/a1b2c3d4e5f6');
+  assert.equal(homeView('/folder/a1b2c3d4e5f6'), 'a1b2c3d4e5f6');
+  assert.equal(homeView('/folder/<script>'), 'recent');
+});
+
+test('같은 정렬을 다시 누르면 방향이 반대로 바뀐다', () => {
+  const list = () => [
+    { slug: 'b', title: '나무', at: 3 }, { slug: 'a', title: '가을', at: 1 }, { slug: 'c', title: '10반', at: 2 },
+  ];
+  const slugs = (sort, reversed) => sortBoards(list(), sort, reversed, b => b.at).map(b => b.slug).join('');
+  assert.equal(slugs('name', false), 'cab');
+  assert.equal(slugs('name', true), 'bac');
+  assert.equal(slugs('date', false), 'bca');
+  assert.equal(slugs('date', true), 'acb');
+});
+
+test('검색은 제목과 작성자, 서버가 찾은 글 내용까지 본다', () => {
+  const board = { slug: 'one', title: '화산과 지진', author: '김 선생님' };
+  assert.ok(matchesSearch(board, ''));
+  assert.ok(matchesSearch(board, '화산'));
+  assert.ok(matchesSearch(board, '김 선생'));
+  assert.ok(!matchesSearch(board, '용암'));
+  assert.ok(matchesSearch(board, '용암', new Set(['one'])));
+  assert.ok(!matchesSearch(board, '용암', new Set(['two'])));
+  assert.ok(!matchesSearch({ slug: 'x', title: '제목' }, '선생'));
 });

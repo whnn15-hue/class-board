@@ -17,6 +17,35 @@ export function toggleBookmark(slug, mode) {
   return set.has(slug);
 }
 
+// 홈의 화면마다 주소를 둬서 새로 고침, 뒤로 가기, 링크 공유가 되게 해요.
+// 목록 화면(최근, 내가 만든 …)과 따로 있는 화면(갤러리, 배우기 …) 이름이에요. 폴더는 #/folder/<id>로 가요.
+const listViews = ['recent', 'mine', 'trash', 'stars'];
+const pageViews = ['gallery', 'learn', 'create', 'teacher', 'import'];
+export function homeView(path) {
+  const m = /^\/(?:folder\/([\w-]{1,40})|([a-z]+))?\/?$/.exec(path || '/');
+  if (m?.[1]) return m[1];
+  return listViews.includes(m?.[2]) || pageViews.includes(m?.[2]) ? m[2] : 'recent';
+}
+export function homeHash(view) {
+  if (!view || view === 'recent') return '#/';
+  return listViews.includes(view) || pageViews.includes(view) ? '#/' + view : '#/folder/' + view;
+}
+
+// 같은 정렬을 다시 누르면 방향을 뒤집어요. 이름은 가나다순, 날짜는 최신순이 기본이에요.
+export function sortBoards(list, sort, reversed, date) {
+  const order = sort === 'name'
+    ? (a, b) => a.title.localeCompare(b.title, 'ko', {numeric: true})
+    : (a, b) => date(b) - date(a);
+  return list.sort((a, b) => reversed ? order(b, a) : order(a, b));
+}
+
+// 제목과 작성자는 이 기기에서 바로 찾고, 글 내용은 서버가 찾아 준 보드 주소(hits)로 더해요.
+export function matchesSearch(board, query, hits) {
+  if (!query) return true;
+  const has = (text) => typeof text === 'string' && text.toLocaleLowerCase().includes(query);
+  return has(board.title) || has(board.author) || !!hits?.has(board.slug);
+}
+
 // 목록에서 쓰는 폴더는 안쪽의 작은 표식으로 구분해요.
 const folderOutline = '<path d="M2.5 17.5v-12a1 1 0 0 1 1-1H9l2 2h9.5a1 1 0 0 1 1 1v10.8a1.7 1.7 0 0 1-1.7 1.7H4.5a2 2 0 0 1-2-2Z"/>';
 const libraryIcons = {
@@ -94,7 +123,7 @@ export function mergeTeacherBoards(recent, managed) {
   return [...bySlug.values()];
 }
 
-export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText, randomHex, recentBoardHtml}) {
+export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText, randomHex, recentBoardHtml, initialView = 'recent', searchContent}) {
   const dateFormat = new Intl.DateTimeFormat('ko-KR', {dateStyle: 'medium', timeStyle: 'short'});
   const find = (sel) => root.querySelector(sel);
   const all = (sel) => [...root.querySelectorAll(sel)];
@@ -118,6 +147,10 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
   const search = find('.library-search input');
   let view = 'recent';
   let sort = 'date';
+  let reversed = false;
+  // 글 내용 검색 결과: 검색어마다 서버가 알려 준 보드 주소 모음이에요.
+  const contentHits = new Map();
+  let searchTimer = 0;
   const labels = {recent: '최근', mine: '내가 만든', trash: '휴지통', stars: '즐겨찾기'};
   const spaceName = () => lib.spaces.find(s => s.id === lib.active)?.name || '개인';
   const folders = () => lib.folders.filter(f => f.space === lib.active);
@@ -155,23 +188,33 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
   }
 
   function updateList() {
-    const query = search.value.trim().toLocaleLowerCase();
+    const typed = search.value.trim();
+    const query = typed.toLocaleLowerCase();
     const folder = folders().find(f => f.id === view);
     const list = find('.recent-view .board-list');
-    const title = folder?.name || labels[view];
+    const title = query ? `'${typed}' 검색 중` : folder?.name || labels[view];
     find('#list-title').textContent = title;
-    find('#library-note').innerHTML = view === 'trash'
+    find('#library-note').innerHTML = query ? '' : view === 'trash'
       ? '<p class="muted">이 브라우저의 목록에서만 숨긴 보드예요. 공유 링크와 원본은 유지돼요.</p>'
       : folder ? '<button data-library="rename">이름 바꾸기</button><button data-library="remove-folder">폴더 삭제</button>' : '';
     updateActiveTab();
-    all('[data-sort]').forEach(b => b.setAttribute('aria-pressed', String(sort === b.dataset.sort)));
-    const dateLabel = view === 'trash' ? '삭제 날짜' : view === 'recent' ? '최근 조회' : '최근 수정';
+    all('[data-sort]').forEach(b => {
+      const on = sort === b.dataset.sort;
+      b.setAttribute('aria-pressed', String(on));
+      // 누른 정렬의 방향이에요. 화면에서 화살표를 그릴 때 써요.
+      if (on) b.dataset.dir = (sort === 'name') !== reversed ? 'asc' : 'desc';
+      else delete b.dataset.dir;
+      b.title = on ? (b.dataset.dir === 'asc' ? '오름차순' : '내림차순') + ' · 다시 누르면 반대로' : '';
+    });
+    // 검색할 때는 모든 목록에서 찾고 최근 수정 순서로 보여 줘요.
+    const dateLabel = query ? '최근 수정' : view === 'trash' ? '삭제 날짜' : view === 'recent' ? '최근 조회' : '최근 수정';
     find('[data-sort=date]').textContent = dateLabel;
     const showNew = !query && (view === 'recent' || view === 'mine');
     find('.new-item').hidden = !showNew;
     const shown = boards.filter(b => {
       const item = lib.items['b-' + b.slug] || {space: '', folders: []};
-      if (item.space !== lib.active || !b.title.toLocaleLowerCase().includes(query)) return false;
+      if (item.space !== lib.active || !matchesSearch(b, query, contentHits.get(query))) return false;
+      if (query) return !item.trash;
       if (view === 'trash') return item.trash;
       if (item.trash) return false;
       if (folder) return item.folders.includes(folder.id);
@@ -179,8 +222,8 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
       if (view === 'stars') return isBookmarked(b.slug, mode);
       return !item.hidden || b.at > item.hidden;
     });
-    const date = b => view === 'trash' ? meta(b.slug).trash : view === 'recent' ? b.at : boardModifiedAt(b);
-    shown.sort((a,b) => sort === 'name' ? a.title.localeCompare(b.title, 'ko', {numeric:true}) : date(b) - date(a));
+    const date = b => query ? boardModifiedAt(b) : view === 'trash' ? meta(b.slug).trash : view === 'recent' ? b.at : boardModifiedAt(b);
+    sortBoards(shown, sort, reversed, date);
     cards.forEach(card => card.hidden = true);
     for (const b of shown) {
       const card = cards.get(b.slug);
@@ -195,17 +238,17 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
         time.title = dateLabel + ' ' + dateFormat.format(when);
         time.textContent = boardAge(at);
       }
-      card.querySelector('.board-item').toggleAttribute('inert', view === 'trash');
+      card.querySelector('.board-item').toggleAttribute('inert', view === 'trash' && !query);
       const starred = isBookmarked(b.slug, mode);
       card.classList.toggle('starred', starred);
       const action = (id,text,glyph) => `<button data-library="${id}">${icon(glyph)}${text}</button>`;
-      card.querySelector('.library-menu').innerHTML = view === 'trash'
+      card.querySelector('.library-menu').innerHTML = view === 'trash' && !query
         ? action('restore','복원하기','refresh') + `<button data-act="forget-board" data-slug="${esc(b.slug)}">${icon('trash')}이 기기 목록에서 지우기</button>`
         : `${action('bookmark',starred ? '북마크 제거' : '북마크 추가','heart')}
           ${action('copy','보드 링크 복사','link')}
           <a href="#/b/${esc(b.slug)}?present">${icon('play')}슬라이드쇼 열기</a>
           ${folders().length || lib.spaces.length ? action('organize','폴더 · 업무공간 정리','folder') : ''}
-          ${view === 'recent' ? action('hide','최근 항목에서 제거','eye-off') : ''}
+          ${view === 'recent' && !query ? action('hide','최근 항목에서 제거','eye-off') : ''}
           ${action('trash','휴지통으로 이동','trash')}`;
     }
     const empty = find('#library-empty');
@@ -218,10 +261,18 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
     }
   }
 
-  function go(id) {
+  // 지금 화면의 주소를 기록해요. 뒤로 가기를 누르면 앞 화면으로 돌아가요.
+  function remember(id) {
+    const hash = homeHash(id);
+    if ((location.hash || '#/') !== hash) history.pushState(null, '', hash);
+  }
+
+  function go(id, record = true) {
     const radio = find('#home-' + id);
     if (!radio || id === 'recent') {
-      view = id;
+      // 지워진 폴더나 모르는 이름이면 최근으로 가요.
+      view = Object.hasOwn(labels, id) || folders().some(f => f.id === id) ? id : 'recent';
+      id = view;
       search.value = '';
       find('#home-recent').checked = true;
       updateList();
@@ -229,7 +280,25 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
       radio.checked = true;
       updateActiveTab();
     }
+    if (record) remember(id);
+    else if ((!location.hash || location.hash.startsWith('#/')) && (location.hash || '#/') !== homeHash(id)) history.replaceState(null, '', homeHash(id));
     window.scrollTo(0,0);
+  }
+
+  // 글 내용 검색은 입력이 잠깐 멈췄을 때 서버에 한 번만 물어봐요. 서버에 기능이 없으면 제목 검색만 해요.
+  function searchInContent() {
+    clearTimeout(searchTimer);
+    const query = search.value.trim().toLocaleLowerCase();
+    if (!searchContent || query.length < 2 || contentHits.has(query)) return;
+    searchTimer = setTimeout(async () => {
+      let slugs;
+      try { slugs = await searchContent(query); }
+      catch { searchContent = null; return; }
+      if (!Array.isArray(slugs)) return;
+      if (contentHits.size > 30) contentHits.clear();
+      contentHits.set(query, new Set(slugs));
+      if (root.isConnected && search.value.trim().toLocaleLowerCase() === query) updateList();
+    }, 300);
   }
 
   function askName(action) {
@@ -352,6 +421,7 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
       go('recent');
     }
     if (d.sort) {
+      reversed = sort === d.sort ? !reversed : false;
       sort = d.sort;
       updateList();
     }
@@ -378,19 +448,28 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
       menu.style.top = Math.max(8, Math.min(r.top + r.width / 2, innerHeight - menu.offsetHeight - 14)) + 'px';
     });
   }, true);
-  search.oninput = updateList;
+  search.oninput = () => { updateList(); searchInContent(); };
   find('.gallery-side input').oninput = filterTemplates;
   root.addEventListener('change', e => {
     if (e.target.name === 'view' && e.target.checked && e.target.id === 'home-recent') go('recent');
-    else if (e.target.name === 'view') updateActiveTab();
+    else if (e.target.name === 'view') {
+      updateActiveTab();
+      if (e.target.checked) remember(e.target.id.replace(/^home-/, ''));
+    }
     filterTemplates();
   });
   find('#home-recent').addEventListener('click', () => go('recent'));
   updateTabs();
   updateList();
   lesson(0);
+  if (initialView !== 'recent') {
+    go(initialView, false);
+    filterTemplates();
+  }
   // 인증된 목록은 현재 홈에만 합칩니다. 이 기기의 최근 60개와 별개로 유지합니다.
-  return function showTeacherBoards(list, signedInNow, openMine = false) {
+  showTeacherBoards.go = (id) => { go(id, false); filterTemplates(); };
+  return showTeacherBoards;
+  function showTeacherBoards(list, signedInNow, openMine = false) {
     // 로그인하는 동안 다른 화면을 열거나 검색을 시작했다면 그대로 유지해요.
     const onHome = view === 'recent' && find('#home-recent').checked && !search.value && lib.active === initialSpace;
     if (signedInNow && onHome && lib.active) {
@@ -400,7 +479,10 @@ export function mountDashboard(root, {boards, mode, esc, modal, toast, copyText,
     }
     boards = mergeTeacherBoards(boards, list);
     drawCards();
-    if (openMine && onHome && !lib.active) view = 'mine';
+    if (openMine && onHome && !lib.active) {
+      view = 'mine';
+      history.replaceState(null, '', homeHash(view));
+    }
     updateList();
-  };
+  }
 }

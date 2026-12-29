@@ -1,5 +1,5 @@
 import { CANVAS_STARTERS, createCanvasStarter } from './canvas-starters.js';
-import { mountDashboard, dashboardPanels, isBookmarked, toggleBookmark } from './dashboard.js';
+import { mountDashboard, dashboardPanels, isBookmarked, toggleBookmark, homeView, homeHash } from './dashboard.js';
 import { createSandbox, previewObject } from './sandbox.js';
 import { readObject, bodyText } from './canvas-model.js';
 import { createApi, sha256, randomHex } from './api.js';
@@ -353,7 +353,7 @@ function parseRoute() {
   const [path, query] = raw.split('?');
   const params = new URLSearchParams(query || '');
   const m = path.match(/^\/b\/([\w-]+)/);
-  return m ? { name: 'board', slug: m[1], params } : { name: 'home', params };
+  return m ? { name: 'board', slug: m[1], params } : { name: 'home', view: homeView(path), params };
 }
 
 let sandbox = null;
@@ -401,7 +401,9 @@ async function route() {
   } else {
     S.slug = null;
     S.board = null;
-    renderHome();
+    // 홈 안에서 뒤로·앞으로 갈 때는 화면을 새로 그리지 않고 보이는 목록만 바꿔요.
+    if (homeNav?.root.isConnected) homeNav.go(r.view);
+    else renderHome(undefined, r.view);
   }
 }
 
@@ -444,12 +446,17 @@ function recentBoardHtml(b) {
   </div>`;
 }
 
-function renderHome(verifiedBoards) {
+let homeNav = null;
+function renderHome(verifiedBoards, view = 'recent') {
+  // 주소 없이 다시 그릴 때(로그인, 선생님 코드 확인 등)는 최근 화면으로 돌아가요.
+  // 로그인 직후처럼 주소 끝에 다른 정보(#access_token 등)가 붙어 있을 때는 건드리지 않아요.
+  if ((!location.hash || location.hash.startsWith('#/')) && (location.hash || '#/') !== homeHash(view)) {
+    history.replaceState(null, '', homeHash(view));
+  }
   document.title = '우리 보드';
   document.body.style.background = '';
   const app = $('#app');
   const mine = ls.get(recentKey, []);
-  const showLibrary = mine.length || teacherAccess();
   const manageLabel = S.googleOwner ? '보드 관리' : '선생님 코드';
   if (!teacherAccess()) teacherVisits.clear();
   app.innerHTML = `
@@ -459,11 +466,11 @@ function renderHome(verifiedBoards) {
           <a href="#/" aria-label="우리 보드 홈" data-home="recent"><img src="assets/board.svg" width="23" height="21" alt="우리 보드"></a>
           <button popovertarget="work-menu"><span id="workspace-name">개인</span><svg class="ui-icon" aria-hidden="true" viewBox="0 0 16 16"><path d="m3 5 5 5 5-5"/></svg></button>
         </div>
-        <label><input class="sr" type="radio" name="view" id="home-recent" ${showLibrary ? 'checked' : ''}>홈</label>
+        <label><input class="sr" type="radio" name="view" id="home-recent" checked>홈</label>
         <label><input class="sr" type="radio" name="view" id="home-gallery">갤러리</label>
         <label><input class="sr" type="radio" name="view" id="home-learn">배우기</label>
         <button type="button" popovertarget="join-pop">합류하기</button>
-        <label class="make-link"><input class="sr" type="radio" name="view" id="home-create" ${showLibrary ? '' : 'checked'}>+ 만들기</label>
+        <label class="make-link"><input class="sr" type="radio" name="view" id="home-create">+ 만들기</label>
         <span class="spacer"></span>
         ${api.mode === 'demo' ? `<details class="demo-banner">
           <summary>체험 모드</summary>
@@ -559,9 +566,14 @@ function renderHome(verifiedBoards) {
         </form>
       </div>
     </div>`;
-  const showTeacherBoards = mountDashboard($('.home', app), {
+  const home = $('.home', app);
+  const showTeacherBoards = mountDashboard(home, {
     boards: mine, mode: api.mode, esc, modal, toast, copyText, randomHex, recentBoardHtml,
+    initialView: view,
+    // 글 내용까지 찾는 검색은 전체 보드를 볼 수 있는 선생님에게만 서버가 답해요.
+    searchContent: (query) => teacherAccess() && api.searchBoards ? api.searchBoards(teacherCredential(), query) : null,
   });
+  homeNav = { root: home, go: showTeacherBoards.go };
   loadTeacherBoards(showTeacherBoards, verifiedBoards);
 }
 
