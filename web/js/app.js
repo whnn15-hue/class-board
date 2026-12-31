@@ -1,9 +1,11 @@
+import { renderColumnWallpaper } from './column-wallpaper.js';
 import { CANVAS_STARTERS, createCanvasStarter } from './canvas-starters.js';
-import { mountDashboard, dashboardPanels, isBookmarked, toggleBookmark, homeView, homeHash } from './dashboard.js';
+import { boardAge, mountDashboard, dashboardPanels, isBookmarked, toggleBookmark, homeView, homeHash } from './dashboard.js';
 import { createSandbox, previewObject } from './sandbox.js';
 import { readObject, bodyText } from './canvas-model.js';
 import { createApi, sha256, randomHex } from './api.js';
 import { buildArchive, parseArchive, restoreArchive, drive } from './archive.js';
+import './pdf-preview.js';
 
 const api = createApi();
 // 같은 기기에서 체험 모드와 운영 보드의 목록·인증 정보를 섞지 않아요.
@@ -146,12 +148,12 @@ function fileIcon(name = '', mime = '') {
 
 const cssUrl = (u) => `url("${String(u).replace(/["\\\n\r]/g, '')}")`;
 
-function timeAgo(iso) {
+function timeAgo(iso, relativeDays = 7) {
   const d = (Date.now() - new Date(iso).getTime()) / 1000;
   if (d < 45) return '방금';
   if (d < 3600) return Math.round(d / 60) + '분 전';
   if (d < 86400) return Math.round(d / 3600) + '시간 전';
-  if (d < 86400 * 7) return Math.round(d / 86400) + '일 전';
+  if (d < 86400 * relativeDays) return Math.round(d / 86400) + '일 전';
   const t = new Date(iso);
   return `${t.getFullYear()}. ${t.getMonth() + 1}. ${t.getDate()}.`;
 }
@@ -433,7 +435,7 @@ function recentBoardHtml(b) {
     ? 'data:image/webp;base64,' + b.thumbnail
     : dashboardCover(b.coverImage) || dashboardCover(b.backgroundImage);
   const author = typeof b.author === 'string' ? b.author.trim() : '';
-  return `<div class="recent-board" data-slug="${esc(b.slug)}">
+  return `<div class="recent-board" data-slug="${esc(b.slug)}" data-modified="${esc(b.updated_at)}">
     <a class="board-item" href="#/b/${esc(b.slug)}">
       <span class="bi-icon" data-wallpaper="${esc(b.background)}" style="background:${esc((BACKGROUNDS[b.background] || BACKGROUNDS.sky).css)}">${cover ? `<img alt="" loading="lazy" referrerpolicy="no-referrer" src="${esc(cover)}">` : ''}</span>
       <span class="bi-text">
@@ -902,6 +904,23 @@ function scheduleRender() {
   });
 }
 
+// 홈에 이미 표시된 가져오기 정보만 사용해요. 직접 연 보드에 출처가 없으면 실시간 표시를 유지해요.
+function columnByline(board, st) {
+  if (board.layout !== 'columns' || !st.showAuthor) return '';
+  const card = isAdmin() ? homeNav?.root.querySelector(`.recent-board[data-slug="${CSS.escape(board.slug)}"]`) : null;
+  const owner = card?.querySelector('.bi-author')?.textContent || board.author || st.author;
+  if (typeof owner !== 'string' || !owner.trim()) return '';
+  const names = new Set();
+  for (const p of S.posts.values()) {
+    if (isPublic(p) && p.author_name) names.add(p.author_name.trim());
+  }
+  names.delete(owner.trim());
+  names.delete('');
+  const modified = Date.parse(card?.dataset.modified || board.updated_at);
+  const age = st.showTime && modified ? ' • ' + boardAge(modified) : '';
+  return `<span class="bh-byline">${esc(owner)}${names.size ? ' + ' + names.size : ''}${age}</span>`;
+}
+
 function render() {
   const b = S.board;
   const st = settings();
@@ -920,17 +939,23 @@ function render() {
   page.dataset.cardSize = st.cardSize === 'wide' ? 'wide' : 'standard';
   const photo = safeUrl(st.backgroundImage) && /^https?:/.test(st.backgroundImage) ? st.backgroundImage : '';
   page.className = `board-page font-${st.font}${bg.dark || photo ? ' dark' : ''}${photo ? ' photo-bg' : ''}`;
-  page.style.background = photo ? `linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)), ${cssUrl(photo)} center/cover no-repeat` : bg.css;
+  const columnPhoto = b.layout === 'columns' ? photo : '';
+  renderColumnWallpaper(page, columnPhoto);
+  page.style.background = photo && !columnPhoto
+    ? `linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)), ${cssUrl(photo)} center/cover no-repeat` : bg.css;
   page.style.backgroundAttachment = 'fixed';
 
   const pending = [...S.posts.values()].filter((p) => !p.approved).length;
   const scheduled = [...S.posts.values()].filter((p) => p.approved && isScheduled(p)).length;
+  const frozenAdmin = b.layout === 'columns' && st.frozen && isAdmin();
   const searchOpen = S.query || $('.bh-search input') === document.activeElement;
   $('.board-head').innerHTML = `
     <a href="#/" class="board-home" title="처음으로" aria-label="우리 보드 홈">${canvas ? '' : '<svg class="mobile-back" hidden viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>'}<img src="assets/${canvas ? 'board' : 'wordmark'}.svg" alt="우리 보드"></a>
     <div class="bh-text" data-wallpaper="${esc(st.background)}">
-      <div class="bh-status">
-        <span class="bh-icon">${esc(b.icon)}</span>
+      <div class="bh-status"${frozenAdmin ? ' title="학생은 보기만 할 수 있어요"' : ''}>
+        <span class="bh-icon"${b.icon === '📌' && frozenAdmin ? ' data-default' : ''}>${esc(b.icon)}</span>
+        ${frozenAdmin ? '<span class="bh-frozen" role="img" aria-label="학생은 보기만 할 수 있어요">🧊</span>' : ''}
+        ${columnByline(b, st)}
         <span class="live" title="${S.live ? '실시간 연결됨' : '연결 중'}"><i class="live-dot ${S.live ? 'on' : ''}"></i><span class="t">${S.live ? '실시간' : '연결 중'}</span></span>
         <span class="viewers" title="지금 보고 있는 사람">· <span class="n">${S.viewers || 1}</span>명</span>
       </div>
@@ -1016,8 +1041,10 @@ function renderBody() {
 function noticeHtml() {
   const st = settings();
   const notes = [];
-  if (st.frozen) notes.push('🧊 이 보드는 얼려 있어요. 보기만 할 수 있어요.');
-  else if (st.locked) notes.push('🔒 지금은 선생님만 글을 쓸 수 있어요');
+  if (st.frozen) {
+    // 칸 나누기에서 계속 쓸 수 있는 관리자는 제목 위에 상태만 표시해요.
+    if (S.board.layout !== 'columns' || !isAdmin()) notes.push('🧊 이 보드는 얼려 있어요. 보기만 할 수 있어요.');
+  } else if (st.locked) notes.push('🔒 지금은 선생님만 글을 쓸 수 있어요');
   else if (needLogin()) notes.push('🔑 이 보드는 구글로 로그인해야 글을 쓸 수 있어요');
   if (S.query) notes.push(`🔍 '${esc(S.query)}' 찾는 중 · ${filteredPosts().length}개`);
   return notes.map((n) => `<div class="locked-note"><span>${n}</span></div>`).join('');
@@ -1336,8 +1363,12 @@ function attachmentHtml(att, big = false, p = null) {
     const isPdf = att.mime === 'application/pdf' || /\.pdf(\?|$)/i.test(att.name || url);
     const office = /\.(docx?|xlsx?|pptx?)$/i.test(att.name || '');
     const preview = big && isPdf ? `<iframe class="pdf-view" src="${esc(url)}" title="${esc(att.name || '문서')}"></iframe>` : '';
-    return `<div class="post-att file-att">${preview}<a class="file-card" href="${esc(url)}" target="_blank" rel="noopener noreferrer" download="${esc(att.name || '')}">
-      <span class="fc-ico">${fileIcon(att.name, att.mime)}</span><span class="fc-text"><b>${esc(att.name || '파일')}</b><small>${esc(fileSize(att.size))} · 열기</small></span></a>
+    const link = `<a class="file-card" href="${esc(url)}" target="_blank" rel="noopener noreferrer" download="${esc(att.name || '')}">
+      <span class="fc-ico">${fileIcon(att.name, att.mime)}</span><span class="fc-text"><b>${esc(att.name || '파일')}</b><small>${esc(fileSize(att.size))} · 열기</small></span></a>`;
+    if (!big && isPdf && p) {
+      return `<pdf-thumbnail class="post-att file-att"${!p.title && !bodyText(p) ? ' data-caption' : ''}>${link}</pdf-thumbnail>`;
+    }
+    return `<div class="post-att file-att">${preview}${link}
       ${big && office && p && isPublic(p) ? `<a class="btn small" style="margin-top:6px" target="_blank" rel="noopener noreferrer" href="https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(url)}">👀 온라인으로 미리 보기</a>` : ''}</div>`;
   }
   return `<a class="post-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer">
@@ -1371,6 +1402,17 @@ function reactionsHtml(p) {
   return '';
 }
 
+function cardAvatar(p, layout) {
+  if (layout !== 'columns' || /^https:\/\//.test(p.author_avatar || '')) {
+    return avatarHtml(p.author_name, p.author_avatar, 'ava xs');
+  }
+  // 원래 사진이 없는 경우에만 이름마다 같은 기본 그림을 사용해요.
+  const faces = ['cat', 'bear', 'chick', 'frog', 'rabbit'];
+  let seed = 0;
+  for (const ch of p.author_name) seed = (seed * 31 + ch.codePointAt(0)) >>> 0;
+  return `<svg class="ava xs" aria-hidden="true" viewBox="0 0 32 32"><use href="assets/avatars.svg#${faces[seed % faces.length]}"/></svg>`;
+}
+
 function postCard(p, style = '') {
   const st = settings();
   const n = commentsOf(p.id).length;
@@ -1393,10 +1435,10 @@ function postCard(p, style = '') {
     <div class="post-inner" data-act="open-post">
       <div class="post-meta">
         ${p.pinned ? '<span class="pin" title="고정된 글">📌</span>' : ''}
-        ${st.showAuthor && p.author_name ? avatarHtml(p.author_name, p.author_avatar, 'ava xs') : ''}
+        ${st.showAuthor && p.author_name ? cardAvatar(p, lay) : ''}
         <div class="post-byline">
           ${st.showAuthor && p.author_name ? `<span class="author">${esc(p.author_name)}</span>` : ''}
-          ${st.showTime ? `<span class="time" title="${esc(fullDate(p.created_at))}">${timeAgo(p.created_at)}</span>` : ''}
+          ${st.showTime ? `<span class="time" title="${esc(fullDate(p.created_at))}">${timeAgo(p.created_at, lay === 'columns' ? 30 : 7)}</span>` : ''}
         </div>
         <button class="icon-btn open-detail" data-act="open-post" aria-label="글 크게 보기"><svg class="ui-icon" aria-hidden="true"><use href="#i-open"/></svg></button>
         <button class="icon-btn" data-act="post-menu" aria-label="글 메뉴"><svg class="ui-icon" aria-hidden="true"><use href="#i-dots"/></svg></button>
@@ -1810,9 +1852,9 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
     wide: true,
     body: `
       <div class="cp-heading">
-        <input type="text" id="cp-title" class="title-input" maxlength="200" placeholder="제목" aria-label="제목" value="${esc(post?.title || '')}" />
+        <input type="text" id="cp-title" class="title-input" maxlength="200" placeholder="제목" aria-label="제목" ${st.showAuthor && !editing && S.user ? `aria-describedby="cp-author" title="${esc(userName())} 이름으로 올라가요"` : ''} value="${esc(post?.title || '')}" />
         ${st.showAuthor && !editing ? (S.user
-        ? `<div class="field as-user">${avatarHtml(userName(), userAvatar(), 'ava sm')}<span><b>${esc(userName())}</b> 이름으로 올라가요</span></div>`
+        ? `<span id="cp-author" class="sr">${esc(userName())} 이름으로 올라가요</span>`
         : `<div class="field"><label class="sr" for="cp-name">이름</label>
         <input type="text" id="cp-name" maxlength="40" placeholder="이름 (선택)" value="${esc(S.name)}" /></div>`) : ''}
       </div>
@@ -1821,10 +1863,10 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
       <div id="cp-tools">
         <div class="cp-quick" role="group" aria-label="첨부하기">
           <button type="button" data-tool="upload" title="파일 올리기" aria-label="파일 올리기"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-upload"/></svg></button>
-          <button type="button" data-tool="camera" title="카메라" aria-label="카메라"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M4 6h3l2-3h6l2 3h3q2 0 2 2v11q0 2-2 2H4q-2 0-2-2V8q0-2 2-2ZM7 13a5 5 0 1 0 10 0a5 5 0 1 0-10 0Zm1.5 0a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0Z"/></svg></button>
-          <button type="button" data-tool="album" title="사진 여러 장" aria-label="사진 여러 장"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill-rule="evenodd"><path fill="currentColor" stroke="none" d="M3 20l7-8 4 4 2-2 5 6v1H3ZM16 2l2 4 4 2-4 2-2 4-2-4-4-2 4-2Z"/><circle cx="6" cy="9" r="1.4" fill="currentColor"/></svg></button>
+          <button type="button" data-tool="camera" title="카메라" aria-label="카메라"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M4 6h2.5L8 3.5Q8.5 2.5 10 2.5h4q1.5 0 2 1L17.5 6H20q3 0 3 3v9.5q0 3-3 3H4q-3 0-3-3V9q0-3 3-3ZM7 13.5a5 5 0 1 0 10 0 5 5 0 1 0-10 0Zm1.5 0a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0Z"/></svg></button>
+          <button type="button" data-tool="album" title="사진 여러 장" aria-label="사진 여러 장"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path stroke="none" fill="currentColor" d="M3.5 20.5 10 15q1-.9 2 0l6.5 5.5Q20 22 18 22H4q-2 0-.5-1.5ZM16 2q.6 0 1 1.5 1 2.4 3 3 3 1 0 2-2 .6-3 3-1 3-2 0-1-2.4-3-3-3-1 0-2 2-.6 3-3Q15.4 2 16 2Z"/><circle cx="4" cy="13" r="2" stroke="none" fill="currentColor"/></svg></button>
           <button type="button" data-tool="link" title="링크" aria-label="링크"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-link"/></svg></button>
-          <button type="button" data-tool="images" title="이미지 검색" aria-label="이미지 검색"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-images"/></svg></button>
+          <button type="button" data-tool="images" title="이미지 검색" aria-label="이미지 검색"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path stroke="none" fill="currentColor" d="M3.5 20.5 10 15q1-.9 2 0l6.5 5.5Q20 22 18 22H4q-2 0-.5-1.5Z"/><circle cx="4" cy="13" r="2" stroke="none" fill="currentColor"/><g stroke-width="1.7"><circle cx="14" cy="7.5" r="4.5"/><path d="m17.5 10.5 4 3.5"/></g></svg></button>
           <button type="button" popovertarget="cp-all-tools" aria-label="모든 도구">모든<br />도구</button>
         </div>
         <div id="cp-all-tools" popover role="dialog" aria-label="모든 도구">
@@ -1839,14 +1881,14 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
             .map(([k, i, t]) => `<button type="button" data-tool="${k}" popovertarget="cp-all-tools" popovertargetaction="hide"><svg class="ui-icon" aria-hidden="true"><use href="#cp-ico-${k}"/></svg>${t}</button>`)
             .join('')}</div>
         </div>
-        <p class="cp-hint">다음 항목을 추가하세요. 이미지, 비디오, 오디오, 링크 또는 파일.</p>
+        <p class="cp-hint">다음 항목을 추가하세요: 이미지, 비디오, 오디오, 링크 또는 파일.</p>
         <input type="file" id="cp-file" class="sr" tabindex="-1" aria-label="첨부 파일" />
         <input type="file" id="cp-files" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" multiple />
         <input type="file" id="cp-cam" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" capture="environment" />
       </div>
-      <textarea id="cp-body" maxlength="5000" placeholder="환상적인 내용을 적어보세요..." aria-label="내용">${esc(post ? bodyText(post) : '')}</textarea>
+      <textarea id="cp-body" maxlength="5000" placeholder="아름다운 내용을 적어보세요..." aria-label="내용">${esc(post ? bodyText(post) : '')}</textarea>
       <div class="cp-options">
-        <details class="cp-palette"><summary>카드 색</summary>
+        <details class="cp-palette"><summary><span class="sr">카드 색</span><span class="cp-color-name"></span></summary>
           <div class="color-pick" id="cp-colors">${Object.entries(COLORS)
           .map(([k, v]) => `<button type="button" data-c="${k}" class="${k === color ? 'on' : ''}" style="background:${v}" aria-label="${k}"></button>`)
           .join('')}</div>
@@ -1874,7 +1916,7 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
           <button type="button" data-list="1" title="목록" aria-label="목록"><svg class="ui-icon" aria-hidden="true"><use href="#cp-list"/></svg></button>
         </div>
       ${isAdmin() ? `<details class="cp-schedule" ${post?.publish_at ? 'open' : ''}>
-        <summary aria-label="게시 시간 예약" title="게시 시간 예약"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8.5"/><path d="M11 6v5l3 2"/><circle cx="17.5" cy="17.5" r="4.5" fill="white"/><path d="M15.5 17.5h4m-2-2v4"/></svg></summary>
+        <summary aria-label="게시 시간 예약" title="게시 시간 예약"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8.5"/><path d="M11 6v5H8"/><circle cx="17.5" cy="17.5" r="5" fill="currentColor" stroke="var(--cp-bg)"/><path d="M14.5 17.5h6m-3-3v6" stroke="var(--cp-bg)" stroke-width="1.2"/></svg></summary>
         <div class="field"><label for="cp-when">예약 게시 (비우면 바로 공개)</label>
           <input type="datetime-local" id="cp-when" value="${esc(toLocal(post?.publish_at))}" /></div>
       </details>` : ''}

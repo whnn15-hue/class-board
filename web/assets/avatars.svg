@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <g id="eyes" fill="#302129">
+    <circle cx="10" cy="15" r="1.5"/><circle cx="22" cy="15" r="1.5"/>
+    <path d="M14 18.5q2 2.5 4 0" fill="none" stroke="#302129" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M6.5 18.5h3m13 0h3" stroke="#ff8791" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <symbol id="cat" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="16" fill="#9cd8e7"/>
+    <path fill="#ffb669" stroke="#653f31" stroke-width="1.3" d="M4 13 5 4l7 4q4-1 8 0l7-4 1 9C37 30-5 30 4 13Z"/>
+    <path d="M12 8v3m4-4v4m4-3v3" stroke="#be6333" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M8 26q8 4 16 0v6H8Z" fill="#e45555"/><use href="#eyes"/>
+  </symbol>
+  <symbol id="bear" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="16" fill="#caceff"/>
+    <g fill="#db8b4e" stroke="#643321" stroke-width="1.25">
+      <circle cx="7" cy="8" r="4"/><circle cx="25" cy="8" r="4"/>
+      <ellipse cx="16" cy="16" rx="13" ry="11"/>
+    </g>
+    <ellipse cx="16" cy="19" rx="5" ry="4" fill="#fff2ce"/>
+    <ellipse cx="16" cy="17" rx="2" ry="1.3" fill="#302129"/><use href="#eyes"/>
+    <path d="m6 32 3-7 7 4 7-4 3 7" fill="#197577"/>
+  </symbol>
+  <symbol id="chick" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="16" fill="#fff4d5"/>
+    <path d="M16 9q-7-7-1-6l1 3q5-6 5-1Z" fill="#ff9437"/>
+    <path d="M5 20C0 2 32 2 27 20l4 5-6-1-2 7H9l-2-7-6 1Z" fill="#ffdb51" stroke="#664332" stroke-width="1.3"/>
+    <use href="#eyes"/><ellipse cx="16" cy="18" rx="3.5" ry="2" fill="#ff902e"/>
+    <path d="M7 23q9 3 18 0" fill="none" stroke="#6ca0ee" stroke-width="3"/>
+  </symbol>
+  <symbol id="frog" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="16" fill="#ffbab0"/>
+    <path d="M4 12Q3 1 12 5l2 2h4l2-2q9-4 8 7c10 17-34 17-24 0Z" fill="#8ad987" stroke="#1f664b" stroke-width="1.4"/>
+    <path d="M8 24h16l2 8H6Z" fill="#37805a"/><path d="M8 27h16m-16 3h16" stroke="#fff9d8" stroke-width="1.5"/>
+    <path d="M9 10h.1m13.8 0h.1" stroke="white" stroke-width="7" stroke-linecap="round"/>
+    <path d="M9 10h.1m13.8 0h.1" stroke="#291723" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M11 17q5 5 10 0" stroke="#322134" stroke-width="1.5" stroke-linecap="round" fill="none"/>
+  </symbol>
+  <symbol id="rabbit" viewBox="0 0 32 32">
+    <circle cx="16" cy="16" r="16" fill="#c4e8fd"/>
+    <path d="M7 11C1 0 12-3 13 9h6C20-3 31 0 25 11 40 31-8 31 7 11Z" fill="white" stroke="#594352" stroke-width="1.2"/>
+    <path d="M9 5l1 3m13-3-1 3" stroke="#faa6ba" stroke-width="2.5" stroke-linecap="round"/>
+    <use href="#eyes" y="1"/><path d="M8 25q8 5 16 0v7H8Z" fill="#ae62d5"/>
+  </symbol>
+</svg>
