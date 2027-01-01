@@ -6,7 +6,8 @@
 }
 .board-page:has(.layout-columns) {
   --column-ink: #260f15;
-  --tools: rgb(99 9 27 / 9%);
+  --tools: rgb(103 3 17 / 9%);
+  --tool-ink: #481f27;
   --tab: rgb(255 255 255 / 39%);
   --add: rgb(255 255 255 / 33%);
   --thumb: rgb(42 23 28 / 52%);
@@ -14,6 +15,7 @@
 .board-page.dark:has(.layout-columns), .board-page:not(.photo-bg):has(.layout-columns):has([data-wallpaper=sky]) {
   --column-ink: white;
   --tools: rgb(0 0 0 / 35%);
+  --tool-ink: white;
   --tab: rgb(10 8 16 / 56%);
   --add: rgb(10 8 16 / 46%);
   --thumb: rgb(255 255 255 / 65%);
@@ -21,7 +23,9 @@
 .board-page:has(.layout-columns) .board-head { color: var(--column-ink); }
 .board-page:has(.layout-columns) .bh-title { font-weight: 730; }
 .board-page:has(.layout-columns) .bh-status { color: color-mix(in srgb, currentColor 76%, transparent); }
-.board-page:has(.layout-columns) .bh-actions .ui-icon { stroke-width: 1.8; }
+.board-page:has(.layout-columns) .bh-actions { color: var(--tool-ink); }
+.board-page:has(.layout-columns) .bh-actions .ui-icon { stroke-width: 1.7; }
+.board-page:has(.layout-columns) .bh-actions [data-act=search] .ui-icon { stroke-width: 2; }
 .bh-byline { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) {
   .bh-byline { display: none; }
@@ -57,7 +61,7 @@
 .layout-columns .post-copy { padding-inline: 12px; }
 .layout-columns .post-att + .post-copy:has(.post-body) { padding-top: 7px; }
 .layout-columns .post-foot { margin: 8px 8px 0; border-color: color-mix(in srgb, currentColor 12%, transparent); }
-.layout-columns .post-foot .ui-icon { width: 17px; height: 17px; stroke-width: 1.55; }
+.layout-columns .post-foot .ui-icon { width: 17px; height: 17px; stroke-width: 1.5; }
 .layout-columns .add-comment { gap: 8px; }
 .layout-columns .add-comment .ui-icon { width: 16px; height: 16px; background: #8080801c; }
 .board-page[data-scheme=light] .layout-columns .post.c-white {
@@ -75,9 +79,9 @@
 @media screen and (min-width: 761px) and (not ((pointer: coarse) and (max-width: 1024px))) {
   .board-page:has(.layout-columns) .board-head { padding: 12px 12px 0 20px; }
   .board-page:has(.layout-columns) .board-home { padding: 0; }
-  .board-page:has(.layout-columns) .board-home img { width: 44px; opacity: .65; }
+  .board-page:has(.layout-columns) .board-home img { width: 44px; opacity: .65; transform: translateY(-4px); }
   .board-page:not(.dark):has(.layout-columns):is(.photo-bg,:not(:has([data-wallpaper=sky]))) .board-home img {
-    filter: brightness(.1); opacity: .5;
+    filter: brightness(.1); opacity: .46;
   }
   .board-page:has(.layout-columns) .bh-text { margin: 12px 52px 0; }
   .board-page:has(.layout-columns) .bh-status { font-size: 12px; line-height: 17px; margin-bottom: 1px; }
@@ -126,11 +130,11 @@
   }
   .board-page:has(.layout-columns) + .fab .ui-icon { width: 22px; height: 22px; stroke-width: 2; }
   .board-page:has(.layout-columns) + .fab:is(:hover,:focus-visible)::before {
-    content: "여기를 클릭해 글쓰기 창을 열고 파일을 드래그하거나 클립보드에서 붙여넣어 게시할 수 있어요.";
+    content: attr(aria-description);
     position: absolute; right: calc(100% + 16px); bottom: 0;
     box-sizing: border-box; width: 320px; padding: 8px 12px; border-radius: 8px;
     color: white; background: rgb(32 25 28 / 82%); white-space: normal;
-    font: 500 12px/20px var(--font-sans); text-align: left; word-break: keep-all; pointer-events: none;
+    font: 500 13px/20px var(--font-sans); text-align: left; letter-spacing: -.08px; pointer-events: none;
   }
 }
 @media screen and (min-width: 761px) and (pointer: coarse) and (max-width: 1024px) and (min-height: 501px) {
@@ -143,6 +147,7 @@
 @media screen and (min-width: 761px) and (not ((pointer: coarse) and (max-width: 1024px) and (max-height: 500px))) {
   .board-page:has(.layout-columns) .board-body { padding: 32px 0 0; }
   .layout-columns { --card-w: 256px; gap: 32px; padding: 0 16px; }
+  .layout-columns .column { align-self: stretch; }
   .layout-columns .column, .layout-columns .column-body { gap: 14px; }
   .layout-columns .column-head { padding: 0 6px 0 11px; min-height: 40px; font-size: 20px; font-weight: 750; letter-spacing: -.45px; }
   .layout-columns .column-head .icon-btn { width: 30px; }
@@ -153,6 +158,9 @@
   .layout-columns .post { border-radius: 12px; }
   .layout-columns .post-meta { gap: 8px; font-size: 12px; min-height: 30px; }
   .layout-columns .post-meta .icon-btn { width: 24px; height: 24px; margin-top: -4px; align-self: flex-start; }
+  @media (pointer: fine) {
+    .layout-columns .post-meta [data-act=post-menu] .ui-icon { transform: translate(1px, .5px); }
+  }
   @media (pointer: coarse) {
     .layout-columns .post-meta .icon-btn { width: 34px; height: 34px; }
     .layout-columns .post-meta [data-act=post-menu] .ui-icon { transform: translate(4px,-3px); }
