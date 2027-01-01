@@ -1,0 +1,186 @@
+/* 칸 나누기. 배경 사진 자체의 색을 유지하고 탭을 반투명하게 겹쳐요. */
+.board-page:has(.column-wallpaper) { isolation: isolate; }
+.column-wallpaper {
+  position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  pointer-events: none; z-index: -1;
+}
+.board-page:has(.layout-columns) {
+  --column-ink: #260f15;
+  --tools: rgb(99 9 27 / 9%);
+  --tab: rgb(255 255 255 / 39%);
+  --add: rgb(255 255 255 / 33%);
+  --thumb: rgb(42 23 28 / 52%);
+}
+.board-page.dark:has(.layout-columns), .board-page:not(.photo-bg):has(.layout-columns):has([data-wallpaper=sky]) {
+  --column-ink: white;
+  --tools: rgb(0 0 0 / 35%);
+  --tab: rgb(10 8 16 / 56%);
+  --add: rgb(10 8 16 / 46%);
+  --thumb: rgb(255 255 255 / 65%);
+}
+.board-page:has(.layout-columns) .board-head { color: var(--column-ink); }
+.board-page:has(.layout-columns) .bh-title { font-weight: 730; }
+.board-page:has(.layout-columns) .bh-status { color: color-mix(in srgb, currentColor 76%, transparent); }
+.board-page:has(.layout-columns) .bh-actions .ui-icon { stroke-width: 1.8; }
+.bh-byline { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 760px), (pointer: coarse) and (max-width: 1024px) {
+  .bh-byline { display: none; }
+}
+.layout-columns .column-head {
+  background: transparent; isolation: isolate; position: relative; font-family: var(--font-sans);
+  color: var(--column-ink); overflow: clip; border-radius: 8px 0 0 6px;
+}
+.layout-columns .column-head::before {
+  content: ""; position: absolute; z-index: -1;
+  inset: 0 5px 0 -6px; transform: skewX(10deg);
+  background: var(--tab); border-radius: 0 6px 4px 0;
+}
+.layout-columns .column-head .icon-btn:focus-visible { outline-offset: -3px; }
+.layout-columns .column-head .ui-icon { opacity: .68; }
+.layout-columns .column-add {
+  --letter-shadow: none; color: var(--column-ink); background: var(--add); border-radius: 8px;
+}
+.layout-columns .column-add:hover { background: color-mix(in srgb, var(--add), var(--column-ink) 10%); }
+.layout-columns .column-add .ui-icon { opacity: .68; }
+.layout-columns .post { overflow: clip; box-shadow: 0 1px 1px #0001; }
+.layout-columns .post-title { font-weight: 700; }
+.layout-columns .post-meta .author { font-weight: 650; }
+.layout-columns article.post > .post-att:not(.poll,.file-att,.audio) { margin: 0 8px; border-radius: 8px; }
+.layout-columns .post-att:not(.album) > img, .layout-columns .post-att.album.n1 img {
+  object-fit: contain; background: transparent;
+}
+.layout-columns .post-inner { padding: 8px 12px 0; }
+.layout-columns .post-meta { margin: 0 -12px 8px -4px; }
+.layout-columns .post-title { margin: 0 0 6px; }
+.layout-columns .post-byline { line-height: 15px; }
+.layout-columns .post-meta .ava { width: 24px; height: 24px; }
+.layout-columns .post-copy { padding-inline: 12px; }
+.layout-columns .post-att + .post-copy:has(.post-body) { padding-top: 7px; }
+.layout-columns .post-foot { margin: 8px 8px 0; border-color: color-mix(in srgb, currentColor 12%, transparent); }
+.layout-columns .post-foot .ui-icon { width: 17px; height: 17px; stroke-width: 1.55; }
+.layout-columns .add-comment { gap: 8px; }
+.layout-columns .add-comment .ui-icon { width: 16px; height: 16px; background: #8080801c; }
+.board-page[data-scheme=light] .layout-columns .post.c-white {
+  --ink: #101012; --ink-2: #707072;
+}
+.board-page:has(.layout-columns) + .fab {
+  background: #1bada2; color: #071914; font-weight: 650; justify-content: center;
+  box-shadow: 0 2px 6px #25151524;
+}
+.board-page:has(.layout-columns) + .fab:is(:hover,:focus-visible) {
+  outline: 3px solid #915bff; outline-offset: 2px; box-shadow: 0 0 0 3px white, 0 3px 10px #25151530;
+  transform: none;
+}
+
+@media screen and (min-width: 761px) and (not ((pointer: coarse) and (max-width: 1024px))) {
+  .board-page:has(.layout-columns) .board-head { padding: 12px 12px 0 20px; }
+  .board-page:has(.layout-columns) .board-home { padding: 0; }
+  .board-page:has(.layout-columns) .board-home img { width: 44px; opacity: .65; }
+  .board-page:not(.dark):has(.layout-columns):is(.photo-bg,:not(:has([data-wallpaper=sky]))) .board-home img {
+    filter: brightness(.1); opacity: .5;
+  }
+  .board-page:has(.layout-columns) .bh-text { margin: 12px 52px 0; }
+  .board-page:has(.layout-columns) .bh-status { font-size: 12px; line-height: 17px; margin-bottom: 1px; }
+  .board-page:has(.layout-columns) .bh-status .bh-icon:is(:empty,[data-default]) { display: none; }
+  .bh-status:has(.bh-byline):not(:hover) :is(.live,.viewers,.bh-frozen), .bh-status:hover .bh-byline {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .board-page:has(.layout-columns) .bh-actions { min-height: 32px; gap: 8px; }
+  .board-page:has(.layout-columns) .bh-actions :is(.icon-btn, .user-chip) {
+    border-radius: 12px; background: var(--tools); margin: 0; padding: 0; gap: 7px; height: 32px;
+  }
+  .board-page:has(.layout-columns) .bh-actions :is(.icon-btn, .user-chip):hover {
+    background: color-mix(in srgb, var(--tools), var(--column-ink) 10%);
+  }
+  .board-page:has(.layout-columns) .bh-actions .ui-icon { height: 18px; width: 18px; }
+  .board-page:has(.layout-columns) .bh-actions [data-act=slideshow] { width: 109px; }
+  .board-page:has(.layout-columns) .bh-actions [data-act=share] { width: 72px; }
+  .board-page:has(.layout-columns) .bh-actions .bh-search:not(.open) + button {
+    justify-content: start; width: 72px; padding-left: 13px;
+  }
+  .board-page:has(.layout-columns) .bh-actions .bh-search.open + button {
+    width: 32px; margin-left: -40px; transform: translateX(-176px);
+    background: none; color: #542c32; text-shadow: none;
+  }
+  .board-page:has(.layout-columns) .bh-actions .bh-search.open input[type=search] {
+    height: 32px; padding-left: 32px; width: 208px; background: #fff; border-radius: 12px;
+  }
+  .board-page:has(.layout-columns) .bh-actions .user-chip { width: 32px; justify-content: center; }
+  .board-page:has(.layout-columns) .bh-actions .user-chip .ava { width: 24px; height: 24px; border-radius: 9px; }
+  /* 권한과 전체 화면 지원에 따라 설정과 전체 화면 단추가 빠져도 같은 줄로 묶어요. */
+  .board-page:has(.layout-columns) .bh-actions :is([data-act=settings],[data-act=activity],[data-act=board-full],[data-act=board-menu]) {
+    width: 41.5px; border-radius: 0; position: relative;
+  }
+  .board-page:has(.layout-columns) .bh-actions [data-act=share] + .icon-btn { border-radius: 12px 0 0 12px; }
+  .board-page:has(.layout-columns) .bh-actions .icon-btn[data-act=board-menu] { border-radius: 0 12px 12px 0; }
+  .board-page:has(.layout-columns) .bh-actions :is([data-act=settings],[data-act=activity],[data-act=board-full]) + .icon-btn {
+    margin-left: -8px;
+  }
+  .board-page:has(.layout-columns) .bh-actions :is([data-act=settings],[data-act=activity],[data-act=board-full])::after {
+    content: ''; position: absolute; right: 0; width: 1px; height: 18px; background: currentColor; opacity: .19;
+  }
+
+  .board-page:has(.layout-columns) + .fab {
+    width: 93px; height: 56px; right: 24px; bottom: max(22px,env(safe-area-inset-bottom));
+    border-radius: 20px; padding: 0; gap: 7px;
+  }
+  .board-page:has(.layout-columns) + .fab .ui-icon { width: 22px; height: 22px; stroke-width: 2; }
+  .board-page:has(.layout-columns) + .fab:is(:hover,:focus-visible)::before {
+    content: "여기를 클릭해 글쓰기 창을 열고 파일을 드래그하거나 클립보드에서 붙여넣어 게시할 수 있어요.";
+    position: absolute; right: calc(100% + 16px); bottom: 0;
+    box-sizing: border-box; width: 320px; padding: 8px 12px; border-radius: 8px;
+    color: white; background: rgb(32 25 28 / 82%); white-space: normal;
+    font: 500 12px/20px var(--font-sans); text-align: left; word-break: keep-all; pointer-events: none;
+  }
+}
+@media screen and (min-width: 761px) and (pointer: coarse) and (max-width: 1024px) and (min-height: 501px) {
+  .board-page:not(.dark).photo-bg:has(.layout-columns) .board-home img { filter: brightness(.2); opacity: .65; }
+  .board-page:has(.layout-columns) .bh-actions :is([data-act=slideshow],[data-act=share],[data-act=settings],[data-act=activity],[data-act=board-full]) {
+    background: var(--tools);
+  }
+  .layout-columns .post-meta .open-detail:not(:focus-visible), .layout-columns .column-head .ch-count { opacity: 0; }
+}
+@media screen and (min-width: 761px) and (not ((pointer: coarse) and (max-width: 1024px) and (max-height: 500px))) {
+  .board-page:has(.layout-columns) .board-body { padding: 32px 0 0; }
+  .layout-columns { --card-w: 256px; gap: 32px; padding: 0 16px; }
+  .layout-columns .column, .layout-columns .column-body { gap: 14px; }
+  .layout-columns .column-head { padding: 0 6px 0 11px; min-height: 40px; font-size: 20px; font-weight: 750; letter-spacing: -.45px; }
+  .layout-columns .column-head .icon-btn { width: 30px; }
+  .layout-columns .column-head .ui-icon { transform: skewX(9deg) translateY(-3px); }
+  .layout-columns .column-add { height: 36px; min-height: 36px; }
+  .layout-columns .column-add .ui-icon { width: 18px; height: 18px; }
+  .layout-columns .column-body { margin: 0 -14px 0 0; padding: 0 0 80px; border-radius: 0; overflow-x: hidden; }
+  .layout-columns .post { border-radius: 12px; }
+  .layout-columns .post-meta { gap: 8px; font-size: 12px; min-height: 30px; }
+  .layout-columns .post-meta .icon-btn { width: 24px; height: 24px; margin-top: -4px; align-self: flex-start; }
+  @media (pointer: coarse) {
+    .layout-columns .post-meta .icon-btn { width: 34px; height: 34px; }
+    .layout-columns .post-meta [data-act=post-menu] .ui-icon { transform: translate(4px,-3px); }
+  }
+  .layout-columns .post-meta .icon-btn:focus-visible { outline-offset: -3px; }
+  .layout-columns .post-meta [data-act=post-menu] .ui-icon, .layout-columns .column-head .icon-btn .ui-icon { width: 18px; height: 18px; }
+  .layout-columns .post-foot { padding: 1px 0 5px; gap: 0; }
+  .layout-columns :is(.rx-btn,.add-comment) { min-height: 30px; font-size: 12px; font-weight: 400; line-height: 16px; }
+  .layout-columns .comment-btn { padding-right: 4px; gap: 3px; }
+  @supports selector(::-webkit-scrollbar) {
+    .layout-columns { scrollbar-color: auto; }
+    .layout-columns::-webkit-scrollbar { height: 10px; }
+    .layout-columns .column-body::-webkit-scrollbar { width: 10px; }
+    .layout-columns::-webkit-scrollbar-thumb, .layout-columns .column-body::-webkit-scrollbar-thumb {
+      background: var(--thumb); border-radius: 2px;
+    }
+    .layout-columns::-webkit-scrollbar-thumb:hover, .layout-columns .column-body::-webkit-scrollbar-thumb:hover {
+      background: color-mix(in srgb, var(--thumb), var(--column-ink) 20%);
+    }
+  }
+  @supports not selector(::-webkit-scrollbar) {
+    .layout-columns, .layout-columns .column-body { scrollbar-color: var(--thumb) transparent; scrollbar-width: thin; }
+  }
+}
+
+@media (prefers-contrast: more) {
+  .board-page:has(.layout-columns) .layout-columns {
+    --column-ink: #101010; --tab: white; --add: white;
+  }
+  .layout-columns :is(.column-head,.column-add) .ui-icon { opacity: 1; }
+}

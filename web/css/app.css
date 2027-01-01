@@ -321,17 +321,16 @@ textarea { resize: vertical; min-height: 110px; line-height: 1.5; }
 .bh-actions .user-chip .un { display: none; }
 /* 노을 위에 흰 글자를 얹고, 획 바로 바깥을 어둡게 처리해요. */
 .board-page:not(.photo-bg):has(.bh-text[data-wallpaper=sky]):not(:has(.layout-canvas-wrap)) .board-head,
-.layout-columns .column-head, .add-column .column-add {
+.add-column .column-add {
   color: #fff;
   --letter-shadow: 0 1px 2px #42134465;
 }
 .board-home, .bh-text, .bh-actions .icon-btn, .ch-title, .ch-count, .column-add { text-shadow: var(--letter-shadow,none); }
-.board-page:not(.photo-bg):has(.bh-text[data-wallpaper=sky]):not(:has(.layout-canvas-wrap)) .bh-actions .ui-icon,
-.layout-columns .column-head .ui-icon { filter: drop-shadow(0 1px 1px #4b235f60); }
+.board-page:not(.photo-bg):has(.bh-text[data-wallpaper=sky]):not(:has(.layout-canvas-wrap)) .bh-actions .ui-icon { filter: drop-shadow(0 1px 1px #4b235f60); }
 .board-page.dark .bh-actions .icon-btn:hover { background: #ffffff26; }
 @media (prefers-contrast: more) {
   .board-page:not(.photo-bg):has(.bh-text[data-wallpaper=sky]):not(:has(.layout-canvas-wrap)) .board-head,
-  .layout-columns .column-head, .add-column .column-add { color: #1a1122; --letter-shadow: none; }
+  .add-column .column-add { color: #1a1122; --letter-shadow: none; }
 }
 .bh-search:not(.open) { display: none; }
 .bh-search input[type=search] { padding: 5px 10px; font-size: 14px; color: var(--ink); width: 208px; }
@@ -370,18 +369,6 @@ textarea { resize: vertical; min-height: 110px; line-height: 1.5; }
 .column-head {
   display: flex; align-items: center; gap: 6px; background: #b68be4; padding: 0 5px 0 9px;
   border-radius: 7px; font-weight: 700; color: #251139; min-height: 33px;
-}
-/* 폴더 탭의 오른쪽 모서리만 기울이고 제목과 메뉴의 클릭 영역은 유지해요. */
-.layout-columns .column-head {
-  isolation: isolate; position: relative; background: transparent;
-  font-family: var(--font-sans); padding-right: 4px;
-}
-.layout-columns .column-head::before, .layout-columns .column-head::after {
-  content: ""; position: absolute; z-index: -1; inset: 0 10px 0 0; background: #b68be4;
-  border-radius: 7px 0 0 5px;
-}
-.layout-columns .column-head::after {
-  inset: 0 5px 0 auto; width: 16px; transform: skewX(9deg); border-radius: 0 5px 3px 0;
 }
 @media (hover: hover) {
   .layout-columns .column-head:not(:hover,:focus-within) .ch-count { opacity: 0; }
@@ -1544,9 +1531,6 @@ input[type=datetime-local], input[type=number] { border: 1px solid var(--line); 
 .board-item .btn.small { flex: none; }
 
 @media (min-width: 901px) and (max-width: 1799px) and (not ((pointer: coarse) and (max-width: 1024px) and (max-height: 500px))) {
-  .layout-columns { --card-w: 210px; gap: 25px; }
-  .board-page:has(.layout-columns) .board-home { font-size: 12px; align-self: start; }
-  .board-page:has(.layout-columns) .bh-status { font-size: 10px; gap: 4px; }
   .bh-actions .icon-btn { padding: 0 8px; height: 34px; }
   .bh-actions { min-height: 36px; gap: 3px; }
   .bh-actions .icon-btn[data-act=search] { margin-right: 21px; }
@@ -1559,23 +1543,6 @@ input[type=datetime-local], input[type=number] { border: 1px solid var(--line); 
   .board-page:not(:has(.layout-canvas-wrap)) .bh-search input[type=search]:focus-visible {
     outline: 2px solid #ffbb3e; outline-offset: 0; box-shadow: 0 0 0 3px #67347080;
   }
-  .layout-columns .add-column { padding-top: 8px; }
-  .layout-columns .add-column .column-add { height: 26px; width: 65px; font-size: 11.875px; font-weight: 750; padding: 0 5px; border-radius: 9px; }
-  .layout-columns .column-head { letter-spacing: -.025em; }
-  .layout-columns .column-head .icon-btn { margin-top: -4px; }
-  .layout-columns .column-head .ui-icon { width: 14px; transform: skewX(9deg); }
-  .layout-columns .post { border-radius: 10px; }
-  .layout-columns .post-meta { font-size: 10px; gap: 6px; margin-inline: -3px -12px; }
-  .layout-columns .post-byline { line-height: 12px; }
-  .layout-columns .post-meta .time { color: #626268; }
-  .layout-columns .post-meta .icon-btn { width: 24px; height: 24px; margin-block: -5px 5px; }
-  .layout-columns .post-meta .ui-icon { width: 14px; height: 14px; }
-  .layout-columns .post-title { position: relative; top: 1px; }
-  .layout-columns .post-foot { padding: 1px 0; margin-inline: 7px; }
-  .layout-columns :is(.rx-btn,.add-comment) { min-height: 25px; font-size: 10px; gap: 3px; padding-inline: 2px; }
-  .layout-columns .add-comment { gap: 6px; padding-left: 4px; color: #68686c; }
-  .layout-columns .rx-btn.comment-btn { color: #565659; }
-  .layout-columns .post-foot .ui-icon { stroke-width: 1.45; width: 14px; height: 14px; }
   .board-page:not(:has(.layout-canvas-wrap)) + .fab {
     white-space: nowrap; padding: 0 13px 0 10px; width: 78px; justify-content: center; right: 19px;
   }
@@ -1626,16 +1593,9 @@ input[type=datetime-local], input[type=number] { border: 1px solid var(--line); 
   .layout-rows .column-body { scroll-padding-inline: 3px; scroll-snap-type: x proximity; }
   .column-head { min-height: 38px; }
   .layout-columns .column-head { font-size: 18px; letter-spacing: -.015em; padding-left: 11px; }
-  .layout-columns .column-head::before {
-    inset: 0; background: #00000040; border-radius: 6px;
-    clip-path: polygon(0 0,calc(100% - 7px) 0,100% 100%,0 100%);
-  }
-  .layout-columns .column-head::after { display: none; }
   .layout-columns .column-head .ch-count { opacity: 0; }
   .column-head .icon-btn { width: 36px; height: 38px; }
   .column-add { height: 30px; }
-  .layout-columns .post { overflow: clip; border-radius: 9px; }
-  .layout-columns .post-title { margin: 4px 0; }
   .layout-columns .post-meta .icon-btn { margin-block: -5px -2px; }
   .layout-columns .post:not(:focus-within) .open-detail { opacity: 0; }
 }
@@ -1657,7 +1617,7 @@ input[type=datetime-local], input[type=number] { border: 1px solid var(--line); 
   .layout-columns .column { gap: 7px; }
 }
 @media (max-width: 760px) and (prefers-contrast: more) {
-  .layout-columns .column-head::before, .add-column .column-add { background: #fff; }
+  .add-column .column-add { background: #fff; }
 }
 @media (max-width: 600px) {
   :root { --card-w: 80vw; }
@@ -1748,41 +1708,6 @@ body:has(.quick-menu)::after { background: rgb(0 0 0 / 15%); }
   .menu.quick-menu.post-menu > .menu-colors ~ button { min-height: 33.58px; }
 }
 
-@media (min-width: 901px) and (max-width: 1799px) and (not ((pointer: coarse) and (max-width: 1024px) and (max-height: 500px))) {
-  .board-page:has(.layout-columns) .bh-actions { margin: -1px 0 1px; gap: 2.5px; }
-  .board-page:has(.layout-columns) .bh-actions [data-act=search] { margin-right: 30px; }
-  .board-page:has(.layout-columns) .bh-actions [data-act=share] { margin-right: 6px; }
-  .board-page:has(.layout-columns) .bh-search.open + [data-act=search] {
-    margin-inline: -39px 10px; transform: translateX(-172px);
-  }
-  .board-page:has(.layout-columns) .bh-search.open input[type=search] { padding-left: 30px; }
-  .board-page:not(.photo-bg):has(.layout-columns) [data-wallpaper=sky] + .bh-actions .bh-search.open input[type=search] {
-    background: rgb(255 255 255 / 13%); color: #30182e; border-color: transparent;
-  }
-  .board-page:not(.photo-bg):has(.layout-columns) [data-wallpaper=sky] + .bh-actions .bh-search.open input:focus-visible {
-    outline: 2px solid #ffb146; outline-offset: -1px; box-shadow: none;
-  }
-  .board-page:not(.photo-bg):has(.layout-columns) [data-wallpaper=sky] + .bh-actions .bh-search.open input::placeholder { color: #502446; }
-  .board-page:has(.layout-columns) .bh-search.open + [data-act=search] .ui-icon { color: var(--ink-2); filter: none; }
-  .board-page:not(.photo-bg):has(.layout-columns) [data-wallpaper=sky] + .bh-actions .bh-search.open + [data-act=search] .ui-icon { color: inherit; }
-  .layout-columns .ch-title { font-size: 16.5px; font-weight: 800; letter-spacing: .02em; }
-  .layout-columns .column-add .ui-icon { height: 14px; width: 14px; }
-  /* 메뉴 단추에 포커스를 줄 때 카드가 왼쪽으로 2px 밀리지 않도록 해요. */
-  .layout-columns .post { overflow: clip; }
-  .layout-columns .post-meta .author { font-weight: 650; }
-}
-
-@media (min-width: 901px) and (max-width: 1799px) and (pointer: fine) {
-  /* 글 메뉴를 카드 오른쪽 가장자리에 맞춰요. */
-  .layout-columns .post-meta [data-act="post-menu"] { transform: translateX(-2px); }
-  .composer .cp-quick button { position: relative; }
-  .composer .cp-quick button::before {
-    content:""; position:absolute; inset:0 0 auto; height:43%;
-    pointer-events:none; mask-image:linear-gradient(black, transparent);
-    background:repeating-linear-gradient(16deg,#1019280b 0 1px,transparent 1px 5px);
-  }
-  .composer .cp-quick button:nth-child(odd)::before { transform:scaleX(-1); }
-}
 
 /* 설정, 공유, 추가 옵션에서 같은 회색 카드와 구분선을 사용합니다. */
 .modal:has(.st-group, .share-actions), .menu:has(> .board-options) {
