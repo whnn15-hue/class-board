@@ -1225,9 +1225,6 @@ a.post-place:hover { text-decoration: underline; }
 .composer .modal-foot { grid-area: 1 / 2; padding: 12px 13px 2px 0; }
 .composer .modal-foot .btn { flex: none; width: auto; min-height: 33px; min-width: 58px; padding: 5px 14px; font-size: 14px; border-radius: 13px; }
 .composer .modal-foot [data-close] { display: none; } /* 머리의 닫기 버튼과 같은 동작 */
-.composer:has(#cp-title:placeholder-shown):has(#cp-body:placeholder-shown):has(#cp-att:empty) #cp-go:not(:hover,:focus-visible) {
-  color: var(--ink-2); background: var(--surface);
-}
 .composer:not(:has(#cp-body:focus, .fmt-bar:focus-within)) .fmt-bar { visibility: hidden; }
 .composer .fmt-bar { display: flex; margin-right: auto; gap: 4px; margin-left: 4px; }
 .composer .fmt-bar button {

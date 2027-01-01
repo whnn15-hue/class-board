@@ -46,8 +46,11 @@
   min-width: 69px; min-height: 40px; padding: 8px 16px; border-radius: 16px;
   font-size: 17px; font-weight: 600; line-height: 24px; letter-spacing: -.221px;
 }
-.composer:has(#cp-title:placeholder-shown):has(#cp-body:placeholder-shown):has(#cp-att:empty) #cp-go:not(:hover,:focus-visible) {
-  background: #303133; color: #a0a0a3;
+.composer #cp-go:disabled {
+  background: #303133; color: #595a5c; opacity: 1; cursor: default;
+}
+@media (prefers-contrast: more) {
+  .composer #cp-go:disabled { color: #bebec2; }
 }
 
 /* 본문이 활성화되면 같은 자리에서 서식 버튼을 보여 준다. */
@@ -67,6 +70,7 @@
   background: transparent; outline: none; box-shadow: none; caret-color: white;
 }
 .composer :is(#cp-att,.loc-chip) { color: var(--ink); }
+.composer #cp-att:not(:empty) { min-height: 36px; }
 .composer :is(.upload-progress,.cp-options .sw-text span,.modal-body > .muted) { color: var(--cp-icon); }
 .composer .admin-opts .switch-row { color: inherit; }
 

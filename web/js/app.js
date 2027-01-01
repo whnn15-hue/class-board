@@ -991,6 +991,13 @@ function render() {
 
   const fab = $('.fab');
   fab.classList.toggle('hidden', !canWrite());
+  if (b.layout === 'columns') {
+    fab.removeAttribute('title');
+    fab.setAttribute('aria-description', '아무데나 두 번 클릭하거나, 파일을 드래그하거나, 클립보드에서 붙여넣거나, 여기를 클릭하면 게시됩니다.');
+  } else {
+    fab.title = '글쓰기';
+    fab.removeAttribute('aria-description');
+  }
   renderBody();
 }
 
@@ -1587,6 +1594,23 @@ function bindCanvas() {
 // 칸 사이 끌어서 옮기기
 // ------------------------------------------------------------------
 
+// 게시 안내에 있는 바로가기는 글쓰기 창만 열어요. 게시는 직접 눌러야 해요.
+function columnComposerAvailable() {
+  return S.board?.layout === 'columns' && $('.layout-columns') && canWrite() && toolVisible('compose') &&
+    !$('.modal-back, .lightbox, .slideshow, .qr-full, .menu, .bh-search.open');
+}
+
+document.addEventListener('paste', (e) => {
+  if (e.defaultPrevented || !(e.target instanceof Element) || !columnComposerAvailable() || e.target.isContentEditable ||
+      e.target.closest('input, textarea, select, [popover]')) return;
+  const file = e.clipboardData?.files[0];
+  const text = file ? '' : e.clipboardData?.getData('text/plain');
+  if (file ? !toolVisible('upload') : !text?.trim()) return;
+  e.preventDefault();
+  if (text.length > 5000) return toast('본문은 5,000자까지 붙여넣을 수 있어요.', true);
+  composer({ sectionId: e.target.closest('.column')?.dataset.section, file, text });
+});
+
 function bindColumnsDnD() {
   const root = $('.layout-columns') || $('.layout-rows');
   if (!root) return;
@@ -1595,6 +1619,12 @@ function bindColumnsDnD() {
   marker.className = 'drop-marker';
 
   const horizontal = root.classList.contains('layout-rows');
+  if (!horizontal) {
+    root.ondblclick = (e) => {
+      if (!columnComposerAvailable() || e.target.closest('.post, .column-head, button, a')) return;
+      composer({ sectionId: e.target.closest('.column')?.dataset.section });
+    };
+  }
   root.ondragstart = (e) => {
     const card = e.target.closest('.post[draggable]');
     if (!card) return;
@@ -1621,6 +1651,11 @@ function bindColumnsDnD() {
     }) || null;
   };
   root.ondragover = (e) => {
+    if (!horizontal && !dragId && e.dataTransfer.types.includes('Files')) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = columnComposerAvailable() && toolVisible('upload') ? 'copy' : 'none';
+      return;
+    }
     const body = e.target.closest('.column-body');
     if (!body || !dragId) return;
     e.preventDefault();
@@ -1631,6 +1666,12 @@ function bindColumnsDnD() {
     else body.appendChild(marker);
   };
   root.ondrop = async (e) => {
+    if (!horizontal && !dragId && e.dataTransfer.files.length) {
+      e.preventDefault();
+      if (!columnComposerAvailable() || !toolVisible('upload')) return;
+      composer({ sectionId: e.target.closest('.column')?.dataset.section, file: e.dataTransfer.files[0] });
+      return;
+    }
     const body = e.target.closest('.column-body');
     if (!body || !dragId) return;
     e.preventDefault();
@@ -1680,7 +1721,20 @@ function modal({ title, body, foot = '', wide = false, onClose }) {
     document.removeEventListener('keydown', onKey);
     onClose && onClose();
   };
-  const onKey = (e) => e.key === 'Escape' && close();
+  const onKey = (e) => {
+    if (e.key !== 'Escape' || e.isComposing || e.repeat || e.defaultPrevented) return;
+    // 여러 창을 겹쳐 연 경우 한 번에 맨 위의 창만 닫아요.
+    const dialogs = document.querySelectorAll('.modal-back');
+    if (dialogs[dialogs.length - 1] !== back) return;
+    const tools = $('#cp-all-tools', back);
+    if (tools?.hidePopover && tools.matches(':popover-open')) {
+      e.preventDefault();
+      tools.hidePopover();
+      $('.cp-quick [popovertarget="cp-all-tools"]', back).focus({ preventScroll: true });
+      return;
+    }
+    close();
+  };
   back.addEventListener('mousedown', (e) => {
     if (e.target === back) close();
   });
@@ -1807,7 +1861,7 @@ async function uploadAttachment(f, name) {
   return { type: kind, url, name: fname, mime: type || null, size: f.size };
 }
 
-function composer({ post = null, sectionId = null, at = null, neighbor = null } = {}) {
+function composer({ post = null, sectionId = null, at = null, neighbor = null, text = '', file = null } = {}) {
   if (readObject(post) && S.board.layout === 'canvas') return toast('샌드박스에서 개체를 선택해 편집해 주세요.');
   // 다른 레이아웃에서 그리기 개체를 고치면 글자만 고치고 그리기 정보는 그대로 붙여 둬요.
   const objTail = readObject(post) ? post.body.slice(post.body.lastIndexOf('<!--cb:canvas:1 ')) : '';
@@ -1824,7 +1878,9 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
   const lay = S.board.layout;
   const sectioned = lay === 'columns' || lay === 'rows';
   const showSections = lay !== 'canvas' && secs.length && (sectioned || st.useSections);
-  const chosenSection = post?.section_id || sectionId || (sectioned ? secs[0]?.id : '') || '';
+  // ‘분류 안 됨’ 칸에서 연 경우에는 첫 번째 칸으로 옮기지 않아요.
+  const ungrouped = sectioned && (sectionId === '' || (editing && !post.section_id));
+  const chosenSection = ungrouped ? '' : post?.section_id || sectionId || (sectioned ? secs[0]?.id : '') || '';
   const toLocal = (iso) => {
     if (!iso) return '';
     const d = new Date(iso);
@@ -1886,7 +1942,7 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
         <input type="file" id="cp-files" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" multiple />
         <input type="file" id="cp-cam" class="sr" tabindex="-1" aria-label="첨부 파일" accept="image/*" capture="environment" />
       </div>
-      <textarea id="cp-body" maxlength="5000" placeholder="아름다운 내용을 적어보세요..." aria-label="내용">${esc(post ? bodyText(post) : '')}</textarea>
+      <textarea id="cp-body" maxlength="5000" placeholder="아름다운 내용을 적어보세요..." aria-label="내용">${esc(post ? bodyText(post) : text)}</textarea>
       <div class="cp-options">
         <details class="cp-palette"><summary><span class="sr">카드 색</span><span class="cp-color-name"></span></summary>
           <div class="color-pick" id="cp-colors">${Object.entries(COLORS)
@@ -1894,7 +1950,7 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
           .join('')}</div>
         </details>
         ${showSections ? `<div class="field cp-section"><label class="sr" for="cp-section">섹션</label><select id="cp-section">
-        ${sectioned ? '' : '<option value="">선택 안 함</option>'}
+        ${ungrouped ? '<option value="">분류 안 됨</option>' : !sectioned ? '<option value="">선택 안 함</option>' : ''}
         ${secs.map((s) => `<option value="${s.id}" ${s.id === chosenSection ? 'selected' : ''}>${esc(s.title)}</option>`).join('')}
         </select></div>` : ''}
         ${isAdmin() ? `<details class="field admin-opts" ${post?.pinned ? 'open' : ''}><summary aria-label="선생님 맞춤 설정">맞춤 설정</summary>
@@ -1932,11 +1988,22 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
     if (!tools.some(([k]) => toolVisible(k))) $('#cp-tools',m).hidden = true;
   }
 
+  const publish = $('#cp-go', m);
+  const titleInput = $('#cp-title', m);
+  const bodyInput = $('#cp-body', m);
+  let saving = false;
+  const updatePublish = () => {
+    publish.disabled = saving || !!busy || (!titleInput.value.trim() && !bodyInput.value.trim() && !att);
+  };
+  titleInput.addEventListener('input', updatePublish);
+  bodyInput.addEventListener('input', updatePublish);
+
   const setAtt = (a) => {
     att = a;
     drawAtt();
   };
   const drawAtt = () => {
+    updatePublish();
     const box = $('#cp-att', m);
     if (busy) {
       box.innerHTML = `<div class="upload-progress">⏳ ${esc(busy)}</div>`;
@@ -1985,11 +2052,12 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
   };
   const uploadFile = (f, name) => run(f.type.startsWith('image/') ? '사진을 올리는 중…' : '파일을 올리는 중…', () => uploadAttachment(f, name));
   m._upload = uploadFile;
+  if (file && toolVisible('upload')) uploadFile(file);
 
   $('#cp-fmt', m).onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    const ta = $('#cp-body', m);
+    const ta = bodyInput;
     const [a, z] = [ta.selectionStart, ta.selectionEnd];
     const v = ta.value;
     if (b.dataset.list) {
@@ -2002,6 +2070,7 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
       ta.value = v.slice(0, a) + w + sel + w + v.slice(z);
       ta.setSelectionRange(a + w.length, a + w.length + sel.length);
     }
+    updatePublish();
     ta.focus();
   };
   $('#cp-colors', m).onclick = (e) => {
@@ -2021,7 +2090,11 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
     $('#cp-link', m).value = '';
   };
   $('#cp-link-ok', m).onclick = addLink;
-  $('#cp-link', m).onkeydown = (e) => e.key === 'Enter' && (e.preventDefault(), addLink());
+  $('#cp-link', m).onkeydown = (e) => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    e.preventDefault();
+    addLink();
+  };
   $('#cp-file', m).onchange = (e) => {
     const f = e.target.files[0];
     e.target.value = '';
@@ -2086,12 +2159,14 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
     }
   });
 
-  setTimeout(() => ($('#cp-title', m) || $('#cp-body', m)).focus(), 30);
+  setTimeout(() => {
+    if (m.isConnected && !m.contains(document.activeElement)) titleInput.focus();
+  }, 30);
 
-  $('#cp-go', m).onclick = async (e) => {
-    if (busy) return toast('다 올릴 때까지 기다려 주세요.');
-    const title = $('#cp-title', m).value.trim();
-    const body = $('#cp-body', m).value.trim();
+  publish.onclick = async () => {
+    if (busy || saving) return;
+    const title = titleInput.value.trim();
+    const body = bodyInput.value.trim();
     if (!title && !body && !att) return toast('내용을 써 주세요.', true);
     const sectionSel = $('#cp-section', m);
     const section_id = sectionSel ? sectionSel.value || null : post?.section_id || (lay === 'canvas' ? sandbox?.pages.id : null) || null;
@@ -2102,7 +2177,8 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
       extra.publish_at = w ? new Date(w).toISOString() : null;
     }
     const where = loc ? { lat: loc.lat, lng: loc.lng, place: loc.place || '' } : { lat: null, lng: null, place: '' };
-    e.target.disabled = true;
+    saving = true;
+    updatePublish();
     try {
       if (editing) {
         const full = objTail ? (body ? body + '\n' : '') + objTail : body;
@@ -2140,7 +2216,8 @@ function composer({ post = null, sectionId = null, at = null, neighbor = null } 
       m._close();
     } catch (err) {
       toast(errMsg(err), true);
-      e.target.disabled = false;
+      saving = false;
+      updatePublish();
     }
   };
 }
